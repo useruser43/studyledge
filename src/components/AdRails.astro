@@ -40,24 +40,43 @@ import { ads } from '../data/site';
     }
 
     // Banner stuck to the bottom edge on every screen: 728x90 on computers,
-    // 320x50 on phones. Our own x hides it for the rest of the visit.
+    // 320x50 on phones. Our own x hides it for the rest of the visit. It waits
+    // until the visitor scrolls down or 20 seconds pass (shelf page), so the
+    // page doesn't open on a wall of ads.
     try { if (sessionStorage.getItem('sl-sticky-closed')) return; } catch {}
-    const wide = matchMedia('(min-width: 960px)').matches;
-    const box = document.createElement('aside');
-    box.className = 'ad-sticky' + (wide ? ' ad-sticky--wide' : '');
-    box.setAttribute('aria-label', 'Advertisement');
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'ad-sticky__close';
-    close.setAttribute('aria-label', 'Close ad');
-    close.textContent = '\u00d7';
-    close.addEventListener('click', () => {
-      box.remove();
-      root.classList.remove('has-sticky', 'has-sticky--wide');
-      try { sessionStorage.setItem('sl-sticky-closed', '1'); } catch {}
-    });
-    box.appendChild(close);
-    document.body.appendChild(box);
-    frameFor(wide ? ads.stickyWide : ads.sticky, box, () => root.classList.add('has-sticky', ...(wide ? ['has-sticky--wide'] : [])));
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      removeEventListener('scroll', onScroll);
+      showSticky();
+    };
+    const onScroll = () => { if (scrollY > 400) start(); };
+    // Title pages show it straight away, so the player never shrinks mid-use.
+    if (document.querySelector('.viewer-frame')) start();
+    else {
+      addEventListener('scroll', onScroll, { passive: true });
+      setTimeout(start, 20000);
+    }
+
+    function showSticky() {
+      const wide = matchMedia('(min-width: 960px)').matches;
+      const box = document.createElement('aside');
+      box.className = 'ad-sticky' + (wide ? ' ad-sticky--wide' : '');
+      box.setAttribute('aria-label', 'Advertisement');
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'ad-sticky__close';
+      close.setAttribute('aria-label', 'Close ad');
+      close.textContent = '\u00d7';
+      close.addEventListener('click', () => {
+        box.remove();
+        root.classList.remove('has-sticky', 'has-sticky--wide');
+        try { sessionStorage.setItem('sl-sticky-closed', '1'); } catch {}
+      });
+      box.appendChild(close);
+      document.body.appendChild(box);
+      frameFor(wide ? ads.stickyWide : ads.sticky, box, () => root.classList.add('has-sticky', ...(wide ? ['has-sticky--wide'] : [])));
+    }
   })();
 </script>

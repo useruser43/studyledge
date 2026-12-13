@@ -30,8 +30,10 @@ const counts = new Map<string, number>();
 for (const g of games) counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
 const usedCategories = categories.filter((c) => counts.has(c));
 
-// The banner sits inside the grid; tiles flow around it (grid-auto-flow: dense).
-const AD_AFTER = 8;
+// Ads sit inside the grid, well below the first screen, so the page opens on
+// titles rather than ads; tiles flow around them (grid-auto-flow: dense).
+const AD_AFTER = 45;
+const NATIVE_AFTER = 90;
 
 // Top this week, before the stats arrive (or when there's little data): the
 // shelf's own order. The script below swaps in this week's most-opened titles.
@@ -39,6 +41,7 @@ const TOP_N = 12;
 const topFallback = sorted.slice(0, TOP_N);
 ---
 <Layout noindex look="dark">
+  <div class="finder" data-finder>
   <header class="shelf-bar">
     <h1>Break Room</h1>
     <label class="search-box">
@@ -48,6 +51,16 @@ const topFallback = sorted.slice(0, TOP_N);
       Surprise me
     </button>
   </header>
+
+  <div class="category-chips" role="group" aria-label="Filter by category">
+    <button class="chip active" type="button" data-category="">All</button>
+    {usedCategories.map((c) => (
+      <button class="chip" type="button" data-category={c}>{c}</button>
+    ))}
+  </div>
+  </div>
+
+  <div data-home>
 
   <section class="spotlight is-single" data-spotlight aria-label="Today">
     <a class="spot spot--daily" data-daily hidden>
@@ -80,20 +93,14 @@ const topFallback = sorted.slice(0, TOP_N);
     <h2 class="row__title" id="yours-row-title">Yours</h2>
     <div class="row__track" data-yours></div>
   </section>
-
-  <NativeAd class="native-ad--top" />
-
-  <div class="category-chips" role="group" aria-label="Filter by category">
-    <button class="chip active" type="button" data-category="">All</button>
-    {usedCategories.map((c) => (
-      <button class="chip" type="button" data-category={c}>{c}</button>
-    ))}
   </div>
+
 
   <div class="tile-grid" data-grid>
     {sorted.map((game, i) => (
       <>
         {i === AD_AFTER && <AdBanner class="ad-banner--grid" />}
+        {i === NATIVE_AFTER && <NativeAd class="native-ad--grid" />}
         <GameCard game={game} />
       </>
     ))}
@@ -111,6 +118,9 @@ const topFallback = sorted.slice(0, TOP_N);
     const chips = [...document.querySelectorAll('.chip[data-category]')];
     const cards = [...document.querySelectorAll('[data-grid] .tile')];
     const empty = document.querySelector('[data-empty]');
+    const home = document.querySelector('[data-home]');
+    const grid = document.querySelector('[data-grid]');
+    const finder = document.querySelector('[data-finder]');
     let category = '';
 
     function apply() {
@@ -123,6 +133,11 @@ const topFallback = sorted.slice(0, TOP_N);
         if (match) shown++;
       }
       if (cards.length) empty.hidden = shown > 0;
+      const filtering = !!(q || category);
+      if (home) home.hidden = filtering;
+      // Ads in the grid step aside while searching or filtering, so a few results aren't mixed with ads.
+      grid?.classList.toggle('is-filtering', filtering);
+      if (filtering && finder && finder.getBoundingClientRect().top < 0) finder.scrollIntoView();
     }
 
     search?.addEventListener('input', apply);

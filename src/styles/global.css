@@ -506,3 +506,13 @@ button { cursor: pointer; }
 :root.has-sticky .viewer-frame { height: min(calc(100svh - var(--bar-h) - 150px), 72vw); }
 :root.has-sticky--wide .viewer-frame { height: min(calc(100svh - var(--bar-h) - 190px), 72vw); }
 .ad-sticky__close { position: absolute; top: -13px; right: 8px; width: 26px; height: 26px; padding: 0; color: #fff; font: 600 17px/24px system-ui, sans-serif; background: #1b2638; border: 1px solid #3a4b63; border-radius: 50%; cursor: pointer; }
+
+/* Shelf: title, search, "Surprise me" and the category tabs in one bar pinned under the header. */
+.finder { position: sticky; top: var(--bar-h); z-index: 12; margin: 0 calc(-1 * var(--pad)) 4px; padding: 6px var(--pad) 0; background: var(--bg); }
+:root.has-rails .finder { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+.finder .shelf-bar { margin: 4px 0 10px; }
+.finder .category-chips { margin-bottom: 0; }
+[data-look="dark"] .finder .category-chips { margin-bottom: 0; }
+[data-home] { padding-top: 14px; }
+.native-ad--grid { grid-column: 1 / -1; margin: 6px 0; }
+.tile-grid.is-filtering :is(.ad-banner--grid, .native-ad--grid) { display: none; }
