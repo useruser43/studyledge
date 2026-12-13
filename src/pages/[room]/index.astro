@@ -66,7 +66,7 @@ const topFallback = sorted.slice(0, TOP_N);
     <a class="spot spot--daily" data-daily hidden>
       <span class="spot__pic"><img alt="" width="480" height="300" data-spot-img /></span>
       <span class="spot__body">
-        <span class="spot__label">★ Daily pick</span>
+        <span class="spot__label" data-daily-label>★ Daily pick</span>
         <span class="spot__name" data-spot-name></span>
         <span class="spot__meta" data-spot-meta></span>
         <span class="spot__go">Open →</span>
@@ -163,9 +163,11 @@ const topFallback = sorted.slice(0, TOP_N);
 </script>
 
 <script is:inline define:vars={{ topN: TOP_N }}>
-  // Daily pick, Trending now, Top this week and Yours. Cards are copies of
-  // the shelf's own cards. Daily pick and Yours need no server; Trending and
-  // the live Top list come from /api/t and stay quiet if it can't be reached.
+  // Today's pick, Trending now, Top this week and Yours. Cards are copies of
+  // the shelf's own cards. The pick comes from /api/t (Rising pick when a title
+  // jumped yesterday, otherwise the Daily pick rotation); if the server can't
+  // be reached it falls back to the rotation here. Trending and the live Top
+  // list come from /api/t too and stay quiet without it. Yours needs no server.
   (function () {
     const SL = window.SL;
     const grid = new Map([...document.querySelectorAll('[data-grid] .tile')].map((c) => [c.dataset.slug, c]));
@@ -219,16 +221,26 @@ const topFallback = sorted.slice(0, TOP_N);
 
     function refreshSaved() { yours(); stars(document); }
 
-    // Daily pick (+ streak / opened today).
-    const daily = SL && SL.daily();
-    function dailyMeta() {
+    // Today's pick (+ streak / opened today). Shown at once if this browser
+    // already has today's answer; otherwise after /api/t answers, or the
+    // rotation after 2.5 seconds without one.
+    const dailyEl = document.querySelector('[data-daily]');
+    let daily = null;
+    function showDaily() {
+      if (!SL) return;
+      daily = SL.daily();
+      if (!daily) return;
+      const rise = SL.dailyKind() === 'rise';
+      dailyEl.querySelector('[data-daily-label]').textContent = rise ? '↑ Rising pick' : '★ Daily pick';
       const bits = [];
+      if (rise) bits.push('Rose the most yesterday');
       const n = SL.streak();
       if (n >= 2) bits.push('🔥 ' + n + '-day streak');
       if (SL.dailyDone()) bits.push('✓ Opened today');
-      return bits.join(' · ') || 'Today only';
+      spot(dailyEl, daily, bits.join(' · ') || 'Today only');
     }
-    if (daily) spot(document.querySelector('[data-daily]'), daily, dailyMeta());
+    if (SL && SL.hasPickToday()) showDaily();
+    else setTimeout(() => { if (!daily) showDaily(); }, 2500);
     if (SL) refreshSaved();
 
     // Trending now / Popular this week, and the live Top list.
@@ -240,7 +252,9 @@ const topFallback = sorted.slice(0, TOP_N);
         const res = await fetch('/api/t', { cache: 'no-cache' });
         if (!res.ok || !(res.headers.get('Content-Type') || '').includes('json')) throw 0;
         data = await res.json();
-      } catch { trendEl.hidden = true; band.classList.add('is-single'); return; }
+      } catch { trendEl.hidden = true; band.classList.add('is-single'); if (!daily) showDaily(); return; }
+      if (SL && data.pick && grid.has(data.pick.s)) SL.setPick(data.pick);
+      if (SL && (!daily || daily !== SL.daily())) showDaily();
       const now = (data.now || []).filter(([s, n]) => s !== daily && grid.has(s) && n >= 3);
       const week = (data.week || []).filter(([s]) => s !== daily && grid.has(s));
       let shown = false;

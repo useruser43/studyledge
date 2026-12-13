@@ -1,6 +1,6 @@
 ---
 // Break Room memory, kept only in this browser (no account, nothing sent):
-// recent titles, saved titles, the day streak and today's Daily pick.
+// recent titles, saved titles, the day streak and today's pick (Rising or Daily).
 // Loaded on every Break Room page; pages use window.SL.
 import { dailyPool } from '../data/daily';
 ---
@@ -23,13 +23,23 @@ import { dailyPool } from '../data/daily';
         write('sl-saved', list);
         return on;
       },
+      // Today's pick: what the server decided (saved by the shelf page), or
+      // the rotation if it hasn't answered today.
       daily() {
+        const p = read('sl-pick', null);
+        if (p && p.day === nyDay() && p.s) return p.s;
         if (!pool.length) return null;
         const [y, m, d] = nyDay().split('-').map(Number);
         const n = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
         return pool[n % pool.length];
       },
       dailyDone: () => read('sl-daily-done', '') === nyDay(),
+      dailyKind() {
+        const p = read('sl-pick', null);
+        return p && p.day === nyDay() && p.s ? p.kind : 'rotation';
+      },
+      setPick(p) { if (p && p.s) write('sl-pick', { day: nyDay(), s: p.s, kind: p.kind === 'rise' ? 'rise' : 'rotation' }); },
+      hasPickToday() { const p = read('sl-pick', null); return !!(p && p.day === nyDay()); },
       streak() {
         const st = read('sl-streak', null);
         return st && (st.last === localDay() || st.last === yesterday()) ? st.n : 0;

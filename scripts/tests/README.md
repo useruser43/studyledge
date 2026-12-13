@@ -17,3 +17,9 @@ node scripts/tests/titles.mjs /tmp/ghp    # every title loads in Ruffle; lists o
 
 "Serious error loading Ruffle: AbortError" right after a navigation is the test
 leaving a page mid-load, not a bug.
+
+# Rising pick / Daily pick rules
+
+```bash
+node scripts/tests/pick.mjs   # worker/pick.ts: rise by extra people, 3-person minimum, 7-day break, rotation fallback, New York days
+```

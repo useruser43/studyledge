@@ -3,7 +3,8 @@
 //
 //   POST /api/o            {s}          count an open (once per visitor, title, hour) → {ok, total}
 //   POST /api/r            {s, n?}      report a problem (once per visitor, title, day)
-//   GET  /api/t                         top this week, trending (people, last 4 hours), all-time totals
+//   GET  /api/t                         top this week, trending (people, last 4 hours), all-time totals,
+//                                       and today's pick {s, kind: 'rise' | 'rotation'} (see pick.ts)
 //   GET  /api/x            (admin)      full stats for the weekly briefing
 //   POST /api/x/resolve    (admin) {s, action}   mark a title's open reports handled
 //
@@ -11,6 +12,8 @@
 // only the key's SHA-256 is stored here (ADMIN_KEY_SHA256 in wrangler.jsonc).
 import { room } from '../src/data/room';
 import { type Env, ensureSchema, salt, sha256, today, hourNumber, visitor } from './db';
+import { dailyOrder } from '../src/data/daily-picks';
+import { type Pick, choosePick, nyDay, nyMidnightHour, addDays, AVERAGE_DAYS, BREAK_DAYS } from './pick';
 
 const SITE_ORIGINS = ['https://studyledge.com', 'https://www.studyledge.com'];
 const DEV_ORIGINS = ['http://localhost:8787', 'http://127.0.0.1:8787'];
@@ -59,6 +62,56 @@ async function isAdmin(req: Request, env: Env): Promise<boolean> {
   const want = env.ADMIN_KEY_SHA256 ?? '';
   const got = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   return want.length === 64 && got.length > 0 && (await sha256(got)) === want;
+}
+
+// Titles with 3+ different people reporting a problem in the last 14 days
+// (and not yet handled).
+async function brokenSlugs(db: D1Database): Promise<Set<string>> {
+  const rows = await db
+    .prepare('SELECT slug FROM reports WHERE resolved IS NULL AND day >= ? GROUP BY slug HAVING COUNT(DISTINCT visitor) >= ?')
+    .bind(daysAgo(BROKEN_DAYS - 1), BROKEN_REPORTERS)
+    .all<{ slug: string }>();
+  return new Set(rows.results.map((r) => r.slug));
+}
+
+// Today's pick (New York day), worked out by the first request of the day and
+// saved in meta as pick:YYYY-MM-DD, so it's the same for everyone all day.
+async function todaysPick(db: D1Database, all: Set<string>): Promise<Pick | null> {
+  const day = nyDay();
+  const key = `pick:${day}`;
+  const saved = await db.prepare('SELECT v FROM meta WHERE k = ?').bind(key).first<string>('v');
+  if (saved) return JSON.parse(saved) as Pick;
+
+  // People per title per New York day: day 0 is yesterday, 1..7 the week before.
+  const starts = Array.from({ length: AVERAGE_DAYS + 2 }, (_, i) => nyMidnightHour(addDays(day, -i)));
+  const cases = starts.slice(1, -1).map((h, i) => `WHEN hour >= ${h} THEN ${i}`).join(' ') + ` ELSE ${AVERAGE_DAYS}`;
+  const rows = await db
+    .prepare(`SELECT slug, d, COUNT(*) AS n FROM (SELECT DISTINCT slug, visitor, CASE ${cases} END AS d FROM opens WHERE hour >= ? AND hour < ?) GROUP BY slug, d`)
+    .bind(starts[starts.length - 1], starts[0])
+    .all<{ slug: string; d: number; n: number }>();
+  const yesterday: Record<string, number> = {};
+  const prior: Record<string, number> = {};
+  for (const r of rows.results) {
+    const into = r.d === 0 ? yesterday : prior;
+    into[r.slug] = (into[r.slug] ?? 0) + r.n;
+  }
+
+  const broken = await brokenSlugs(db);
+  const eligible = new Set([...all].filter((s) => !broken.has(s)));
+  const recentKeys = Array.from({ length: BREAK_DAYS }, (_, i) => `pick:${addDays(day, -1 - i)}`);
+  const recentRows = await db
+    .prepare(`SELECT v FROM meta WHERE k IN (${recentKeys.map(() => '?').join(',')})`)
+    .bind(...recentKeys)
+    .all<{ v: string }>();
+  const recent = new Set(recentRows.results.map((r) => (JSON.parse(r.v) as Pick).s));
+  const pool = dailyOrder.filter((s) => all.has(s));
+
+  const pick = choosePick({ day, yesterday, prior, eligible, recent, pool });
+  if (!pick) return null;
+  // First writer wins, so two requests at midnight can't disagree.
+  await db.prepare('INSERT OR IGNORE INTO meta (k, v) VALUES (?, ?)').bind(key, JSON.stringify(pick)).run();
+  const v = await db.prepare('SELECT v FROM meta WHERE k = ?').bind(key).first<string>('v');
+  return v ? (JSON.parse(v) as Pick) : pick;
 }
 
 async function top(db: D1Database) {
@@ -126,7 +179,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
     case 'GET /api/t': {
       try {
         await ensureSchema(db);
-        return json(await top(db), 200, { 'Cache-Control': 'public, max-age=60' });
+        let pick: Pick | null = null;
+        try {
+          pick = await todaysPick(db, await slugs(env, req.url));
+        } catch {}
+        return json({ ...(await top(db)), pick }, 200, { 'Cache-Control': 'public, max-age=60' });
       } catch {
         return json({ week: [], now: [], total: {} });
       }
@@ -190,10 +247,12 @@ export default {
       return fail(500, 'error');
     }
   },
-  // Daily: drop per-visit rows older than 60 days (all-time totals are kept).
+  // Daily: drop per-visit rows older than 60 days (all-time totals are kept)
+  // and saved picks older than 30 days.
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     if (!env.DB) return;
     await ensureSchema(env.DB);
     await env.DB.prepare('DELETE FROM opens WHERE day < ?').bind(daysAgo(KEEP_OPENS_DAYS)).run();
+    await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'pick:%' AND k < ?").bind(`pick:${addDays(nyDay(), -30)}`).run();
   },
 } satisfies ExportedHandler<Env>;
