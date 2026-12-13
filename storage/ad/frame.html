@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex">
 <title>Advertisement</title>
-<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
+<style>
+html,body{margin:0;padding:0;overflow:hidden;background:transparent}
+/* Native ads take the site's look: readable text in its font (light text by
+   default for the dark Break Room; ?theme=light flips it for light mode). */
+body{color:#c9d1d9;font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body.light{color:#24292f}
+a{color:inherit;text-decoration:none}
+</style>
 </head>
 <body>
 <script>
@@ -41,6 +48,7 @@
   var q = new URLSearchParams(location.search);
   var kind = q.get('kind');
   var key = q.get('key') || '';
+  if (q.get('theme') === 'light') document.body.className = 'light';
   if (!/^[a-f0-9]{32}$/.test(key)) return;
 
   // Write the ad script in while the page is still loading, exactly like

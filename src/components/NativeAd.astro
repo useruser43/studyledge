@@ -36,7 +36,7 @@ const dev = import.meta.env.DEV;
     frame.style.width = '100%';
     frame.style.height = '260px';
     frame.setAttribute('scrolling', 'no');
-    frame.src = ads.frame + '?kind=native&key=' + ads.native.container.replace('container-', '');
+    frame.src = ads.frame + '?kind=native&key=' + ads.native.container.replace('container-', '') + (document.documentElement.dataset.theme === 'light' ? '&theme=light' : '');
     window.addEventListener('message', (e) => {
       if (e.source !== frame.contentWindow || e.origin !== ads.frameOrigin || !e.data || typeof e.data.slAdHeight !== 'number') return;
       slot.classList.remove('ad-slot--waiting');

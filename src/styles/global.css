@@ -370,8 +370,8 @@ button { cursor: pointer; }
 [data-look="dark"] .tile { border-radius: 6px; }
 [data-look="dark"] .tile:hover { background: var(--panel2); border-color: #3a424d; }
 [data-look="dark"] .tile__badge { color: var(--bg); background: var(--text); border-radius: 3px; font-weight: 600; }
-[data-look="dark"] .ad-banner--grid { background: none; border: 1px solid var(--line); border-radius: 6px; }
-[data-look="dark"] .native-ad { background: none; border: 1px solid var(--line); border-radius: 6px; }
+[data-look="dark"] .ad-banner--grid { background: none; border: 0; }
+[data-look="dark"] .native-ad { background: none; border: 0; }
 [data-look="dark"] .ad-label { color: #6e7781; }
 
 [data-look="dark"] .viewer-bar { gap: 16px; margin: 4px 0 12px; }
@@ -491,8 +491,9 @@ button { cursor: pointer; }
 /* Side bars (two 160x600) on wide screens and a sticky bottom banner on phones: AdRails.astro.
    They start see-through and take space only once their ad has drawn something. */
 .ad-rail { position: fixed; top: calc(var(--bar-h) + 18px); z-index: 15; width: 160px; height: 600px; opacity: 0; pointer-events: none; transition: opacity .2s; }
-.ad-rail--left { left: 12px; }
-.ad-rail--right { right: 12px; }
+/* Beside the content column (which stops at 1920px), not at the far window edges. */
+.ad-rail--left { left: max(12px, calc((100vw - 1920px) / 2 + 12px)); }
+.ad-rail--right { right: max(12px, calc((100vw - 1920px) / 2 + 12px)); }
 .ad-rail.is-shown, .ad-sticky.is-shown { opacity: 1; pointer-events: auto; }
 .ad-rail iframe, .ad-sticky iframe { display: block; border: 0; }
 :root.has-rails .main-content { padding-left: 188px; padding-right: 188px; }
