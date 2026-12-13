@@ -8,8 +8,8 @@
 </head>
 <body>
 <script>
-// One Adsterra unit, shown inside a sandboxed frame by AdBanner.astro,
-// NativeAd.astro and SocialBar.astro. The sandbox (no allow-same-origin, no top navigation) means
+// One Adsterra unit, shown inside a sandboxed frame by AdBanner.astro and
+// NativeAd.astro. The sandbox (no allow-same-origin, no top navigation) means
 // the ad can't redirect the page, open pop-ups without a click, or draw outside
 // its box. Sandboxed pages can't use storage or cookies, which ad scripts
 // expect, so this page gives them in-memory stand-ins first.
@@ -85,10 +85,6 @@
     document.body.appendChild(box);
     load('https://bauval.org/21/' + key);
     new ResizeObserver(function () { if (told) check(); }).observe(document.body);
-  } else if (kind === 'social') {
-    // The Social Bar draws its pop-ins inside this frame, so they can't leave
-    // the small corner box SocialBar.astro gives it.
-    load('https://bauval.org/14/' + key);
   }
 })();
 </script>

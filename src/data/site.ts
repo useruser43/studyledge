@@ -9,9 +9,9 @@ export const site = {
 };
 
 // Adsterra units, all for studyledge.com (native 2026-12-10, banners 2026-12-11).
-// The Social Bar was removed 2026-12-12 (it showed a full-screen scam/adult ad) and came back the same day,
-// boxed: SocialBar.astro keeps it in a small corner frame with our own close button.
-// Every unit runs inside a sandboxed frame (public/ad-frame.html, used by AdBanner, NativeAd and SocialBar) so an ad can
+// No Social Bar: removed 2026-12-12 after it showed a full-screen scam/adult ad. A boxed version was
+// tried the same day but never showed inside a frame, so it's gone for good. No pop formats either.
+// Every unit runs inside a sandboxed frame (public/ad-frame.html, used by AdBanner and NativeAd) so an ad can
 // never cover, redirect or pop up over the page; only a click opens a new tab.
 // Ads only load on these hostnames, so local dev and preview URLs never show ads
 // (prevents accidental invalid traffic on your Adsterra account).
@@ -37,6 +37,4 @@ export const ads = {
     src: 'https://bauval.org/21/3c343823404d9e83a87c7c149d72b8b4',
     container: 'container-3c343823404d9e83a87c7c149d72b8b4',
   },
-  // Break Room pages only. Never load this script straight into a page: only through SocialBar.astro.
-  socialBar: { key: '5d21f979ca00dc3efa61e544b885bf26' },
 };

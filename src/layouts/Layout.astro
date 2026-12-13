@@ -24,7 +24,6 @@ const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
 // Safe on every page without breaking the ad scripts: no plugins, no <base> or
 // form hijacking. (GitHub Pages can't send real headers; this is the meta version.)
 const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
-import SocialBar from '../components/SocialBar.astro';
 ---
 <!doctype html>
 <html lang="en" data-look={look}>
@@ -143,6 +142,5 @@ import SocialBar from '../components/SocialBar.astro';
       </script>
     )}
 
-    {look === 'dark' && <SocialBar />}
   </body>
 </html>
