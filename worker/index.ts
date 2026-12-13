@@ -3,10 +3,12 @@
 //
 //   POST /api/o            {s}          count an open (once per visitor, title, hour) → {ok, total}
 //   POST /api/r            {s, n?}      report a problem (once per visitor, title, day)
+//   POST /api/q            {t, n?}      request a title by name (once per visitor and name); owner-only list
 //   GET  /api/t                         top this week, trending (people, last 4 hours), all-time totals,
 //                                       and today's pick {s, kind: 'rise' | 'rotation'} (see pick.ts)
 //   GET  /api/x            (admin)      full stats for the weekly briefing
 //   POST /api/x/resolve    (admin) {s, action}   mark a title's open reports handled
+//                          (admin) {q, action}   mark a request handled (q = its key; action added | dismissed)
 //
 // Only Break Room pages call these. Admin calls need "Authorization: Bearer <key>";
 // only the key's SHA-256 is stored here (ADMIN_KEY_SHA256 in wrangler.jsonc).
@@ -28,6 +30,8 @@ const KEEP_OPENS_DAYS = 60;
 // counted per hour, reports per day, and people counted toward the Rising pick.
 const OPENS_PER_NETWORK_HOUR = 60;
 const REPORTS_PER_NETWORK_DAY = 10;
+const REQUESTS_PER_NETWORK_DAY = 5;
+const MAX_REQUEST = 80;
 const RISE_PEOPLE_PER_NETWORK = 2;
 
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -51,7 +55,7 @@ async function slugs(env: Env, base: string): Promise<Set<string>> {
   return set;
 }
 
-async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; action?: unknown } | Response> {
+async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; t?: unknown; q?: unknown; action?: unknown } | Response> {
   if (!(req.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) return fail(415, 'json only');
   const text = await req.text();
   if (text.length > MAX_BODY) return fail(413, 'too large');
@@ -61,6 +65,29 @@ async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; actio
   } catch {
     return fail(400, 'bad json');
   }
+}
+
+// Typed text, cleaned: no control or markup characters, spaces collapsed.
+const clean = (v: unknown, max: number) =>
+  typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>`\[\]|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+const requestKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+async function requestList(db: D1Database) {
+  const rows = (await db
+    .prepare('SELECT key, name, note, net, visitor, created FROM requests WHERE resolved IS NULL ORDER BY created')
+    .all<{ key: string; name: string; note: string; net: string; visitor: string; created: string }>()).results;
+  const g = new Map<string, { key: string; names: string[]; notes: string[]; people: Set<string>; first: string; last: string }>();
+  for (const r of rows) {
+    const e = g.get(r.key) ?? { key: r.key, names: [], notes: [], people: new Set<string>(), first: r.created, last: r.created };
+    if (!e.names.includes(r.name)) e.names.push(r.name);
+    if (r.note) e.notes.push(r.note);
+    e.people.add(r.visitor);
+    e.last = r.created;
+    g.set(r.key, e);
+  }
+  return [...g.values()]
+    .map((e) => ({ key: e.key, names: e.names, notes: e.notes, people: e.people.size, first: e.first, last: e.last }))
+    .sort((a, b) => b.people - a.people || (a.last < b.last ? 1 : -1));
 }
 
 async function isAdmin(req: Request, env: Env): Promise<boolean> {
@@ -176,13 +203,14 @@ async function adminStats(db: D1Database, all: Set<string>) {
   const opened30 = new Set((await db.prepare('SELECT DISTINCT slug FROM opens WHERE day >= ?').bind(daysAgo(29)).all<{ slug: string }>()).results.map((r) => r.slug));
   const unopened30 = [...all].filter((s) => !opened30.has(s)).sort();
 
-  return { generated: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, reports, broken, unopened30 };
+  const requests = await requestList(db);
+  return { generated: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, reports, broken, unopened30, requests };
 }
 
 async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const route = `${req.method} ${url.pathname.replace(/\/+$/, '')}`;
-  const known = ['/api/o', '/api/r', '/api/t', '/api/x', '/api/x/resolve'];
+  const known = ['/api/o', '/api/r', '/api/q', '/api/t', '/api/x', '/api/x/resolve'];
   if (!known.includes(url.pathname.replace(/\/+$/, ''))) return fail(404, 'not found');
   if (!env.DB) return route === 'GET /api/t' ? json({ week: [], now: [], total: {} }) : fail(503, 'no database');
   const db = env.DB;
@@ -234,6 +262,30 @@ async function handle(req: Request, env: Env): Promise<Response> {
         .run();
       return json(r.meta.changes > 0 ? { ok: true } : { ok: true, dup: true });
     }
+    case 'POST /api/q': {
+      const origin = req.headers.get('Origin') ?? '';
+      const allowed = SITE_ORIGINS.includes(origin) || (env.DEV === '1' && DEV_ORIGINS.includes(origin));
+      if (!allowed) return fail(403, 'origin');
+      const body = await readBody(req);
+      if (body instanceof Response) return body;
+      if (typeof body.t === 'string' && body.t.trim().length > MAX_REQUEST) return fail(400, 'too long');
+      const name = clean(body.t, MAX_REQUEST);
+      const key = requestKey(name);
+      if (key.length < 2) return fail(400, 'need a name');
+      const note = clean(body.n, MAX_NOTE);
+      await ensureSchema(db);
+      const day = today();
+      const s = await salt(db);
+      const who = await visitor(req, s, day);
+      const net = await network(req, s, day);
+      const used = (await db.prepare('SELECT COUNT(*) AS n FROM requests WHERE net = ? AND day = ?').bind(net, day).first<number>('n')) ?? 0;
+      if (used >= REQUESTS_PER_NETWORK_DAY) return json({ ok: true, dup: true });
+      const r = await db
+        .prepare('INSERT OR IGNORE INTO requests (key, name, note, visitor, net, day, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(key, name, note, who, net, day, new Date().toISOString())
+        .run();
+      return json(r.meta.changes > 0 ? { ok: true } : { ok: true, dup: true });
+    }
     case 'GET /api/x': {
       if (!(await isAdmin(req, env))) return fail(401, 'key');
       await ensureSchema(db);
@@ -243,8 +295,17 @@ async function handle(req: Request, env: Env): Promise<Response> {
       if (!(await isAdmin(req, env))) return fail(401, 'key');
       const body = await readBody(req);
       if (body instanceof Response) return body;
-      const slug = typeof body.s === 'string' ? body.s : '';
       const action = typeof body.action === 'string' ? body.action : '';
+      if (typeof body.q === 'string') {
+        if (!body.q || !['added', 'dismissed'].includes(action)) return fail(400, 'need q and action');
+        await ensureSchema(db);
+        const r = await db
+          .prepare('UPDATE requests SET resolved = ?, resolution = ? WHERE key = ? AND resolved IS NULL')
+          .bind(new Date().toISOString(), action, body.q)
+          .run();
+        return json({ ok: true, resolved: r.meta.changes });
+      }
+      const slug = typeof body.s === 'string' ? body.s : '';
       if (!slug || !['fixed', 'hidden', 'dismissed'].includes(action)) return fail(400, 'need s and action');
       await ensureSchema(db);
       const r = await db

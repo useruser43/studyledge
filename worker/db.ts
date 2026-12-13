@@ -18,6 +18,9 @@ export function ensureSchema(db: D1Database): Promise<void> {
       db.prepare('CREATE INDEX IF NOT EXISTS opens_day ON opens (day)'),
       db.prepare('CREATE TABLE IF NOT EXISTS open_totals (slug TEXT PRIMARY KEY, n INTEGER NOT NULL)'),
       db.prepare('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY, slug TEXT NOT NULL, visitor TEXT NOT NULL, day TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', created TEXT NOT NULL, resolved TEXT, resolution TEXT, UNIQUE (slug, visitor, day))'),
+      // Title requests (added 2026-12-13). key = the name lowercased with only letters and digits, for grouping.
+      db.prepare('CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', visitor TEXT NOT NULL, net TEXT NOT NULL, day TEXT NOT NULL, created TEXT NOT NULL, resolved TEXT, resolution TEXT, UNIQUE (key, visitor))'),
+      db.prepare('CREATE INDEX IF NOT EXISTS requests_net ON requests (net, day)'),
     ])
     // Added 2026-12-13: a per-day network id (see network()), so one machine
     // posing as many browsers can't outweigh real people. Older rows have none.

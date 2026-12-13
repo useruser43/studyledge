@@ -94,6 +94,26 @@ if (mode === 'api') {
   ok('static-no-trend', !(await vis('[data-trend]')));
   ok('static-no-opens', !(await page.goto(`${B}/${ROOM}/${SLUG}/`, { waitUntil: 'load' }).then(() => wait(1500)).then(() => vis('[data-opens]'))));
 }
+// Request box: shown with the API only; a search with no results fills it in.
+await shelf();
+if (mode === 'api') {
+  ok('request-visible', await vis('[data-request]'));
+  await page.type('[data-search]', 'Zork Underground');
+  await wait(300);
+  const pre = await page.$eval('[data-request-name]', (e) => e.value);
+  ok('request-prefill', pre === 'Zork Underground', pre);
+  await page.click('[data-request-send]');
+  await wait(1500);
+  ok('request-sent', (await text('[data-request-status]'))?.startsWith('Thanks'), await text('[data-request-status]'));
+  await page.$eval('[data-search]', (e) => { e.value = ''; e.dispatchEvent(new Event('input')); });
+  await page.type('[data-request-name]', 'bloxorz');
+  await page.click('[data-request-send]');
+  await wait(500);
+  ok('request-already-here', (await text('[data-request-status]'))?.startsWith('Already here'), await text('[data-request-status]'));
+  await page.screenshot({ path: process.env.SHOT ?? '/tmp/request-box.png' });
+} else {
+  ok('request-hidden-static', !(await vis('[data-request]')));
+}
 ok('no-page-errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
 await browser.close();
 console.log(failed ? `\n${failed} failed` : '\nall passed');

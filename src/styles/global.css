@@ -516,3 +516,14 @@ button { cursor: pointer; }
 [data-home] { padding-top: 14px; }
 .native-ad--grid { grid-column: 1 / -1; margin: 6px 0; }
 .tile-grid.is-filtering :is(.ad-banner--grid, .native-ad--grid) { display: none; }
+
+/* "Can't find something?" request box under the shelf (2026-12-13). */
+.request { margin: 28px auto 8px; padding: 18px 20px; max-width: 720px; border: 1px solid #22344a; border-radius: 14px; background: #0d1826; }
+.request__title { margin: 0 0 4px; color: #e3efff; font-size: 17px; }
+.request__hint { margin: 0 0 12px; color: #91a3ba; font-size: 13px; }
+.request__form { display: flex; flex-wrap: wrap; gap: 8px; }
+.request__form input { flex: 1 1 200px; min-height: 36px; padding: 0 10px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font: 400 13px var(--font-body); }
+.request__form input:focus { outline: none; border-color: #4a5563; }
+.request__status { margin: 8px 0 0; color: #91a3ba; font-size: 13px; }
+.request__status:empty { display: none; }
+.request__status a { color: #c1d0e2; }

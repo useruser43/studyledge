@@ -110,6 +110,17 @@ const topFallback = sorted.slice(0, TOP_N);
     <h2>{games.length === 0 ? 'Nothing here yet' : 'Nothing matches'}</h2>
     <p>{games.length === 0 ? 'The shelf is being stocked. Check back soon.' : 'Try a different search or category.'}</p>
   </div>
+
+  <section class="request" data-request hidden>
+    <h2 class="request__title">Can't find something?</h2>
+    <p class="request__hint">Tell us what to add.</p>
+    <form class="request__form" data-request-form>
+      <input type="text" data-request-name maxlength="80" placeholder="Title name" aria-label="Title name" autocomplete="off" required />
+      <input type="text" data-request-note maxlength="200" placeholder="Anything else? (optional)" aria-label="Anything else? (optional)" autocomplete="off" />
+      <button class="secondary-button" type="submit" data-request-send>Request</button>
+    </form>
+    <p class="request__status" data-request-status aria-live="polite"></p>
+  </section>
 </Layout>
 
 <script is:inline>
@@ -138,6 +149,12 @@ const topFallback = sorted.slice(0, TOP_N);
       // Ads in the grid step aside while searching or filtering, so a few results aren't mixed with ads.
       grid?.classList.toggle('is-filtering', filtering);
       if (filtering && finder && finder.getBoundingClientRect().top < 0) finder.scrollIntoView();
+      // Nothing found: offer the search text as a request.
+      const reqName = document.querySelector('[data-request-name]');
+      if (reqName && (!reqName.value || reqName.dataset.auto)) {
+        reqName.value = shown === 0 && q ? search.value.trim() : '';
+        reqName.dataset.auto = reqName.value ? '1' : '';
+      }
     }
 
     search?.addEventListener('input', apply);
@@ -158,6 +175,49 @@ const topFallback = sorted.slice(0, TOP_N);
       const pool = cards.filter((c) => !c.hidden);
       const pick = (pool.length ? pool : cards)[Math.floor(Math.random() * (pool.length || cards.length))];
       if (pick) location.href = pick.href;
+    });
+  })();
+</script>
+
+<script is:inline>
+  // "Can't find something?": send a title request (owner-only list, /api/q).
+  // Shown only when the stats API answers, so it stays out of local builds.
+  (async function () {
+    const box = document.querySelector('[data-request]');
+    const form = document.querySelector('[data-request-form]');
+    const name = document.querySelector('[data-request-name]');
+    const note = document.querySelector('[data-request-note]');
+    const send = document.querySelector('[data-request-send]');
+    const status = document.querySelector('[data-request-status]');
+    if (!box) return;
+    try {
+      const res = await fetch('/api/t');
+      if (!res.ok || !(res.headers.get('Content-Type') || '').includes('json')) return;
+    } catch { return; }
+    box.hidden = false;
+    const key = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const cards = [...document.querySelectorAll('[data-grid] .tile')];
+    name.addEventListener('input', () => { name.dataset.auto = ''; });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const t = name.value.trim();
+      if (key(t).length < 2) { status.textContent = 'Type a name first.'; return; }
+      // Already on the shelf? Point to it instead of sending.
+      const have = cards.find((c) => key(c.dataset.name) === key(t));
+      if (have) {
+        status.replaceChildren('Already here: ', Object.assign(document.createElement('a'), { href: have.href, textContent: have.querySelector('.tile__name')?.textContent || t }));
+        return;
+      }
+      send.disabled = true;
+      try {
+        const res = await fetch('/api/q', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, n: note.value.trim() }) });
+        if (!res.ok) throw new Error(String(res.status));
+        status.textContent = "Thanks! We'll look for it.";
+        name.value = ''; note.value = ''; name.dataset.auto = '';
+      } catch {
+        status.textContent = "Couldn't send. Try again later.";
+      }
+      send.disabled = false;
     });
   })();
 </script>

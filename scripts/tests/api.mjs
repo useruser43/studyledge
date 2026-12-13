@@ -139,5 +139,43 @@ const admin = (path, init = {}, key = KEY) =>
   ok('one-network-open-cap', (t.total?.cubefield ?? 0) <= 60 && (t.total?.cubefield ?? 0) > 0, String(t.total?.cubefield));
 }
 
+// Title requests (POST /api/q): stored for the owner only, grouped by name.
+{
+  const bad = await post('/api/q', { t: 'Poly Track' }, { origin: 'https://evil.example' });
+  ok('q-bad-origin', bad.status === 403, String(bad.status));
+  const empty = await post('/api/q', { t: '  ' });
+  ok('q-empty', empty.status === 400, String(empty.status));
+  const long = await post('/api/q', { t: 'x'.repeat(81) });
+  ok('q-too-long', long.status === 400, String(long.status));
+  const a = await post('/api/q', { t: 'Poly Track' }, { ua: 'q-a' });
+  const a2 = await post('/api/q', { t: 'poly  track!' }, { ua: 'q-a' });
+  const b = await post('/api/q', { t: 'polytrack' }, { ua: 'q-b' });
+  const c = await post('/api/q', { t: 'Poly Track', n: 'the 2024 one' }, { ua: 'q-c' });
+  const ja2 = await a2.json();
+  ok('q-ok', a.status === 200 && b.status === 200 && c.status === 200, `${a.status} ${b.status} ${c.status}`);
+  ok('q-dup', ja2.dup === true, JSON.stringify(ja2));
+  const x = await (await admin('/api/x')).json();
+  const row = x.requests?.find((r) => r.key === 'polytrack');
+  ok('q-grouped', row?.people === 3 && row.names.includes('Poly Track') && row.notes.includes('the 2024 one'), JSON.stringify(x.requests));
+  const pub = await (await fetch(B + '/api/t?' + Math.random())).text();
+  ok('q-not-public', !pub.includes('Poly'), pub.slice(0, 200));
+}
+// Requests: one network is capped per day.
+{
+  for (let i = 0; i < 15; i++) await post('/api/q', { t: 'spam title ' + i }, { ua: 'q-spam' + i, ip: '10.66.0.3' });
+  const x = await (await admin('/api/x')).json();
+  const spam = (x.requests ?? []).filter((r) => r.key.startsWith('spamtitle')).length;
+  ok('q-network-cap', spam === 5, String(spam));
+}
+// Resolving a request removes it from the list.
+{
+  const r = await admin('/api/x/resolve', { method: 'POST', body: JSON.stringify({ q: 'polytrack', action: 'added' }) });
+  const j = await r.json();
+  const x = await (await admin('/api/x')).json();
+  ok('q-resolve', r.status === 200 && j.resolved === 3 && !x.requests.some((p) => p.key === 'polytrack'), JSON.stringify(j));
+  const bad = await admin('/api/x/resolve', { method: 'POST', body: JSON.stringify({ q: 'x', action: 'fixed' }) });
+  ok('q-resolve-bad-action', bad.status === 400, String(bad.status));
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

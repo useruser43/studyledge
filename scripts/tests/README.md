@@ -23,3 +23,5 @@ leaving a page mid-load, not a bug.
 ```bash
 node scripts/tests/pick.mjs   # worker/pick.ts: rise by extra people, 3-person minimum, 7-day break, rotation fallback, New York days
 ```
+
+- `node scripts/inbox.mjs [file.md]`: pulls open title requests and problem reports from the live site (admin key from ~/.config/studyledge/admin-key) into a Markdown list.
