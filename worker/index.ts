@@ -11,7 +11,7 @@
 // Only Break Room pages call these. Admin calls need "Authorization: Bearer <key>";
 // only the key's SHA-256 is stored here (ADMIN_KEY_SHA256 in wrangler.jsonc).
 import { room } from '../src/data/room';
-import { type Env, ensureSchema, salt, sha256, today, hourNumber, visitor } from './db';
+import { type Env, ensureSchema, salt, sha256, today, hourNumber, visitor, network } from './db';
 import { dailyOrder } from '../src/data/daily-picks';
 import { type Pick, choosePick, nyDay, nyMidnightHour, addDays, AVERAGE_DAYS, BREAK_DAYS } from './pick';
 
@@ -24,6 +24,11 @@ const BROKEN_DAYS = 14;
 const TOP_N = 12;
 const TRENDING_HOURS = 4;
 const KEEP_OPENS_DAYS = 60;
+// Limits per network (one internet address, e.g. a whole school): opens
+// counted per hour, reports per day, and people counted toward the Rising pick.
+const OPENS_PER_NETWORK_HOUR = 60;
+const REPORTS_PER_NETWORK_DAY = 10;
+const RISE_PEOPLE_PER_NETWORK = 2;
 
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
@@ -64,11 +69,12 @@ async function isAdmin(req: Request, env: Env): Promise<boolean> {
   return want.length === 64 && got.length > 0 && (await sha256(got)) === want;
 }
 
-// Titles with 3+ different people reporting a problem in the last 14 days
-// (and not yet handled).
+// Titles with 3+ different people, on 3+ different networks, reporting a
+// problem in the last 14 days (and not yet handled). Older rows without a
+// network count as their own.
 async function brokenSlugs(db: D1Database): Promise<Set<string>> {
   const rows = await db
-    .prepare('SELECT slug FROM reports WHERE resolved IS NULL AND day >= ? GROUP BY slug HAVING COUNT(DISTINCT visitor) >= ?')
+    .prepare('SELECT slug FROM reports WHERE resolved IS NULL AND day >= ? GROUP BY slug HAVING COUNT(DISTINCT COALESCE(net, visitor)) >= ?')
     .bind(daysAgo(BROKEN_DAYS - 1), BROKEN_REPORTERS)
     .all<{ slug: string }>();
   return new Set(rows.results.map((r) => r.slug));
@@ -83,11 +89,16 @@ async function todaysPick(db: D1Database, all: Set<string>): Promise<Pick | null
   if (saved) return JSON.parse(saved) as Pick;
 
   // People per title per New York day: day 0 is yesterday, 1..7 the week before.
+  // Each network counts for at most RISE_PEOPLE_PER_NETWORK people, so one
+  // machine posing as many can't decide the pick on its own.
   const starts = Array.from({ length: AVERAGE_DAYS + 2 }, (_, i) => nyMidnightHour(addDays(day, -i)));
   const cases = starts.slice(1, -1).map((h, i) => `WHEN hour >= ${h} THEN ${i}`).join(' ') + ` ELSE ${AVERAGE_DAYS}`;
   const rows = await db
-    .prepare(`SELECT slug, d, COUNT(*) AS n FROM (SELECT DISTINCT slug, visitor, CASE ${cases} END AS d FROM opens WHERE hour >= ? AND hour < ?) GROUP BY slug, d`)
-    .bind(starts[starts.length - 1], starts[0])
+    .prepare(
+      `SELECT slug, d, SUM(MIN(n, ?)) AS n FROM (SELECT slug, COALESCE(net, visitor) AS w, CASE ${cases} END AS d, COUNT(DISTINCT visitor) AS n ` +
+        'FROM opens WHERE hour >= ? AND hour < ? GROUP BY slug, w, d) GROUP BY slug, d',
+    )
+    .bind(RISE_PEOPLE_PER_NETWORK, starts[starts.length - 1], starts[0])
     .all<{ slug: string; d: number; n: number }>();
   const yesterday: Record<string, number> = {};
   const prior: Record<string, number> = {};
@@ -159,7 +170,8 @@ async function adminStats(db: D1Database, all: Set<string>) {
   const reports = [...grouped.values()]
     .map((g) => ({ slug: g.slug, reporters: g.visitors.size, recentReporters: g.recent.size, notes: g.notes, first: g.first, last: g.last }))
     .sort((a, b) => b.reporters - a.reporters);
-  const broken = reports.filter((r) => r.recentReporters >= BROKEN_REPORTERS).map((r) => r.slug);
+  const brokenSet = await brokenSlugs(db);
+  const broken = reports.filter((r) => brokenSet.has(r.slug)).map((r) => r.slug);
 
   const opened30 = new Set((await db.prepare('SELECT DISTINCT slug FROM opens WHERE day >= ?').bind(daysAgo(29)).all<{ slug: string }>()).results.map((r) => r.slug));
   const unopened30 = [...all].filter((s) => !opened30.has(s)).sort();
@@ -199,18 +211,26 @@ async function handle(req: Request, env: Env): Promise<Response> {
       if (!(await slugs(env, req.url)).has(slug)) return fail(400, 'unknown title');
       await ensureSchema(db);
       const day = today();
-      const who = await visitor(req, await salt(db), day);
+      const s = await salt(db);
+      const who = await visitor(req, s, day);
+      const net = await network(req, s, day);
       if (route === 'POST /api/o') {
-        const r = await db.prepare('INSERT OR IGNORE INTO opens (slug, visitor, hour, day) VALUES (?, ?, ?, ?)').bind(slug, who, hourNumber(), day).run();
+        const hour = hourNumber();
+        const used = (await db.prepare('SELECT COUNT(*) AS n FROM opens WHERE net = ? AND hour = ?').bind(net, hour).first<number>('n')) ?? 0;
+        const r = used >= OPENS_PER_NETWORK_HOUR
+          ? { meta: { changes: 0 } }
+          : await db.prepare('INSERT OR IGNORE INTO opens (slug, visitor, hour, day, net) VALUES (?, ?, ?, ?, ?)').bind(slug, who, hour, day, net).run();
         if (r.meta.changes > 0)
           await db.prepare('INSERT INTO open_totals (slug, n) VALUES (?, 1) ON CONFLICT(slug) DO UPDATE SET n = n + 1').bind(slug).run();
         const total = (await db.prepare('SELECT n FROM open_totals WHERE slug = ?').bind(slug).first<number>('n')) ?? 0;
         return json({ ok: true, total });
       }
       const note = typeof body.n === 'string' ? body.n.trim().slice(0, MAX_NOTE) : '';
+      const used = (await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE net = ? AND day = ?').bind(net, day).first<number>('n')) ?? 0;
+      if (used >= REPORTS_PER_NETWORK_DAY) return json({ ok: true, dup: true });
       const r = await db
-        .prepare('INSERT OR IGNORE INTO reports (slug, visitor, day, note, created) VALUES (?, ?, ?, ?, ?)')
-        .bind(slug, who, day, note, new Date().toISOString())
+        .prepare('INSERT OR IGNORE INTO reports (slug, visitor, day, note, created, net) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(slug, who, day, note, new Date().toISOString(), net)
         .run();
       return json(r.meta.changes > 0 ? { ok: true } : { ok: true, dup: true });
     }

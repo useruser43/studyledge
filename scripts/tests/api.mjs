@@ -14,10 +14,14 @@ const ok = (name, cond, info = '') => {
   console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' ' + info}`);
   if (!cond) failed++;
 };
-const post = (path, body, { origin = ORIGIN, ua = 'test-ua-1', type = 'application/json', raw } = {}) =>
+// Each test browser name gets its own network address unless one is given,
+// so separate test visitors look like separate people.
+const ips = new Map();
+const ipFor = (ua) => { if (!ips.has(ua)) ips.set(ua, `10.0.${Math.floor(ips.size / 250)}.${(ips.size % 250) + 1}`); return ips.get(ua); };
+const post = (path, body, { origin = ORIGIN, ua = 'test-ua-1', ip, type = 'application/json', raw } = {}) =>
   fetch(B + path, {
     method: 'POST',
-    headers: { 'Content-Type': type, Origin: origin, 'User-Agent': ua },
+    headers: { 'Content-Type': type, Origin: origin, 'User-Agent': ua, 'CF-Connecting-IP': ip ?? ipFor(ua) },
     body: raw ?? JSON.stringify(body),
   });
 const admin = (path, init = {}, key = KEY) =>
@@ -119,6 +123,20 @@ const admin = (path, init = {}, key = KEY) =>
 {
   const r = await fetch(B + '/');
   ok('static-home', r.status === 200 && (await r.text()).includes('StudyLedge'), String(r.status));
+}
+
+// One machine pretending to be many people (a new browser name each time).
+// Reports: one network can't mark a title broken on its own.
+{
+  for (const ua of ['fake-r1', 'fake-r2', 'fake-r3', 'fake-r4']) await post('/api/r', { s: 'slope' }, { ua, ip: '10.66.0.1' });
+  const x = await (await admin('/api/x')).json();
+  ok('one-network-not-broken', !x.broken.includes('slope'), JSON.stringify(x.broken));
+}
+// Opens: one network is capped per hour, so it can't flood the counts.
+{
+  for (let i = 0; i < 70; i++) await post('/api/o', { s: 'cubefield' }, { ua: 'fake-o' + i, ip: '10.66.0.2' });
+  const t = await (await fetch(B + '/api/t?' + Math.random())).json();
+  ok('one-network-open-cap', (t.total?.cubefield ?? 0) <= 60 && (t.total?.cubefield ?? 0) > 0, String(t.total?.cubefield));
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

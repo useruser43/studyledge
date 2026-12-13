@@ -19,7 +19,17 @@ export function ensureSchema(db: D1Database): Promise<void> {
       db.prepare('CREATE TABLE IF NOT EXISTS open_totals (slug TEXT PRIMARY KEY, n INTEGER NOT NULL)'),
       db.prepare('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY, slug TEXT NOT NULL, visitor TEXT NOT NULL, day TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', created TEXT NOT NULL, resolved TEXT, resolution TEXT, UNIQUE (slug, visitor, day))'),
     ])
-    .then(() => undefined)
+    // Added 2026-12-13: a per-day network id (see network()), so one machine
+    // posing as many browsers can't outweigh real people. Older rows have none.
+    .then(async () => {
+      for (const table of ['opens', 'reports']) {
+        try { await db.prepare(`ALTER TABLE ${table} ADD COLUMN net TEXT`).run(); } catch {} // already there
+      }
+      await db.batch([
+        db.prepare('CREATE INDEX IF NOT EXISTS opens_net ON opens (net, hour)'),
+        db.prepare('CREATE INDEX IF NOT EXISTS reports_net ON reports (net, day)'),
+      ]);
+    })
     .catch((e) => { ready = null; throw e; });
   return ready;
 }
@@ -42,6 +52,14 @@ export async function sha256(s: string): Promise<string> {
 
 export const today = (now = new Date()) => now.toISOString().slice(0, 10);
 export const hourNumber = (now = new Date()) => Math.floor(now.getTime() / 3_600_000);
+
+/** Anonymous network id: the visitor's internet address, hashed with the salt
+ *  and the day. Many people can share one (a school); one person changing
+ *  browser names can't make more. Holds no IP. */
+export async function network(req: Request, s: string, day: string): Promise<string> {
+  const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For') ?? 'local';
+  return (await sha256(`net|${s}|${day}|${ip}`)).slice(0, 32);
+}
 
 /** Anonymous visitor id: changes every day, holds no IP. */
 export async function visitor(req: Request, s: string, day: string): Promise<string> {
