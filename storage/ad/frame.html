@@ -8,11 +8,14 @@
 </head>
 <body>
 <script>
-// One Adsterra unit, shown inside a sandboxed frame by AdBanner.astro and
-// NativeAd.astro. The sandbox (no allow-same-origin, no top navigation) means
-// the ad can't redirect the page, open pop-ups without a click, or draw outside
-// its box. Sandboxed pages can't use storage or cookies, which ad scripts
-// expect, so this page gives them in-memory stand-ins first.
+// One Adsterra unit, shown inside a sandboxed frame by AdBanner, NativeAd and
+// AdRails. Served from R2 at https://files.studyledge.com/ad/frame.html, a
+// different address from the site, so the frame can have allow-same-origin
+// (real storage, which Adsterra's own nested banner frames need) without being
+// able to touch the page. Still no top navigation: the ad can't redirect the
+// page, open pop-ups without a click, or draw outside its box.
+// Upload after any change: scripts/upload-ad-frame.sh
+// The in-memory storage stand-ins below only kick in if storage is missing.
 (function () {
   function memoryStorage() {
     var data = {};

@@ -11,11 +11,15 @@ export const site = {
 // Adsterra units, all for studyledge.com (native 2026-12-10, banners 2026-12-11).
 // No Social Bar: removed 2026-12-12 after it showed a full-screen scam/adult ad. A boxed version was
 // tried the same day but never showed inside a frame, so it's gone for good. No pop formats either.
-// Every unit runs inside a sandboxed frame (public/ad-frame.html, used by AdBanner and NativeAd) so an ad can
+// Every unit runs inside a sandboxed frame (storage/ad/frame.html, served from R2 as ads.frame below; used by
+// AdBanner, NativeAd and AdRails) so an ad can
 // never cover, redirect or pop up over the page; only a click opens a new tab.
 // Ads only load on these hostnames, so local dev and preview URLs never show ads
 // (prevents accidental invalid traffic on your Adsterra account).
 export const ads = {
+  // The ad frame lives on the files address (not studyledge.com) so it can have real storage safely.
+  frame: 'https://files.studyledge.com/ad/frame.html',
+  frameOrigin: 'https://files.studyledge.com',
   enabledHosts: ['studyledge.com', 'www.studyledge.com'],
   // No ads for visitors whose device clock is set to a European time zone:
   // EU/UK law would need a cookie-consent banner for them, and nearly all

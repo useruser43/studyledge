@@ -1,12 +1,12 @@
 ---
 // Break Room only: a 160x600 side bar at each edge on wide screens (1280px+ wide,
 // 680px+ tall), or a sticky 320x50 banner at the bottom on narrower screens, with
-// our own close button. Each ad runs in the sandboxed ad-frame.html like every
+// our own close button. Each ad runs in the sandboxed ad frame (ads.frame) like every
 // other unit, so it can't cover, redirect or pop up over the page. Nothing takes
 // space until its ad has drawn something.
 import { ads } from '../data/site';
 ---
-<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, rail: ads.rail160, sticky: ads.banner320 } }}>
+<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, rail: ads.rail160, sticky: ads.banner320, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
   (function () {
     if (!ads.enabledHosts.includes(location.hostname)) return;
     try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
@@ -14,14 +14,14 @@ import { ads } from '../data/site';
 
     function frameFor(unit, box, onShown) {
       const frame = document.createElement('iframe');
-      frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
       frame.setAttribute('scrolling', 'no');
       frame.title = 'Advertisement';
       frame.width = String(unit.width);
       frame.height = String(unit.height);
-      frame.src = '/ad-frame.html?kind=banner&key=' + unit.key + '&w=' + unit.width + '&h=' + unit.height;
+      frame.src = ads.frame + '?kind=banner&key=' + unit.key + '&w=' + unit.width + '&h=' + unit.height;
       window.addEventListener('message', (e) => {
-        if (e.source === frame.contentWindow && e.data && e.data.slAdShown && !box.classList.contains('is-shown')) {
+        if (e.source === frame.contentWindow && e.origin === ads.frameOrigin && e.data && e.data.slAdShown && !box.classList.contains('is-shown')) {
           box.classList.add('is-shown');
           onShown();
         }

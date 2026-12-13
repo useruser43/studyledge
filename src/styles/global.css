@@ -483,7 +483,7 @@ button { cursor: pointer; }
 }
 
 
-/* An ad box stays folded shut until its ad draws something (ad-frame.html says so),
+/* An ad box stays folded shut until its ad draws something (the ad frame, storage/ad/frame.html, says so),
    so a slow, small or unfilled ad never leaves a big empty box. */
 .ad-slot--waiting { max-height: 0; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; overflow: hidden; border-color: transparent !important; opacity: 0; }
 .ad-slot--waiting .ad-label { display: none; }

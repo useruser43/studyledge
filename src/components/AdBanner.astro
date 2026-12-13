@@ -19,7 +19,7 @@ const dev = import.meta.env.DEV;
   <div class="ad-slot__unit">{dev && <span class="ad-preview">Ad space (728×90 / 320×50)</span>}</div>
 </section>
 
-<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, banner320: ads.banner320, banner728: ads.banner728 } }}>
+<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, banner320: ads.banner320, banner728: ads.banner728, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
   (function () {
     if (!ads.enabledHosts.includes(location.hostname)) return;
     try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
@@ -33,17 +33,17 @@ const dev = import.meta.env.DEV;
       host.style.width = unit.width + 'px';
       host.style.height = unit.height + 'px';
       const frame = document.createElement('iframe');
-      frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
       frame.title = 'Advertisement';
       frame.width = String(unit.width);
       frame.height = String(unit.height);
       frame.style.border = '0';
       frame.style.display = 'block';
       frame.setAttribute('scrolling', 'no');
-      frame.src = '/ad-frame.html?kind=banner&key=' + unit.key + '&w=' + unit.width + '&h=' + unit.height;
+      frame.src = ads.frame + '?kind=banner&key=' + unit.key + '&w=' + unit.width + '&h=' + unit.height;
       host.appendChild(frame);
       window.addEventListener('message', (e) => {
-        if (e.source === frame.contentWindow && e.data && e.data.slAdShown) slot.classList.remove('ad-slot--waiting');
+        if (e.source === frame.contentWindow && e.origin === ads.frameOrigin && e.data && e.data.slAdShown) slot.classList.remove('ad-slot--waiting');
       });
     });
   })();
