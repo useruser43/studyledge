@@ -1,7 +1,7 @@
 """Square app-style icons for the Break Room shelf (public/icons/<slug>.webp, 256x256).
 
 Sources, in order:
-  1. a hand-chosen official icon (ICON_SOURCES below, paths inside public/apps/<slug>/ or scripts/icon-art/<slug>.*)
+  1. a hand-chosen official icon (ICON_SOURCES below, scripts/icon-art/<slug>.*)
   2. otherwise: a square crop of the in-action picture (public/shots/<slug>.jpg)
      with the title's name set in heavy type across the bottom.
 
@@ -23,21 +23,21 @@ R = 2  # render at 2x, then shrink, for clean edges
 
 # Official square art found inside the title folders (checked by eye).
 ICON_SOURCES = {
-    'fireboy-and-watergirl-3': 'public/apps/fireboy-and-watergirl-3/icon.png',
-    'moto-x3m-spooky-land': 'public/apps/moto-x3m-spooky-land/icon.png',
-    'moto-x3m-winter': 'public/apps/moto-x3m-winter/download.jpeg',
-    'moto-x3m-pool-party': 'public/apps/moto-x3m-pool-party/splash.jpg',
-    'drift-boss': 'public/apps/drift-boss/icon.png',
-    'time-shooter-3': 'public/apps/time-shooter-3/logo.png',
-    'retro-bowl': 'public/apps/retro-bowl/img/icon.jpg',
-    'bitlife': 'public/apps/bitlife/logo.png',
-    'vex-6': 'public/apps/vex-6/assets/icon.jpeg',
-    'subway-surfers-nyc': 'public/apps/subway-surfers-nyc/NewYorkIcon.png',
-    'tiny-fishing': 'public/apps/tiny-fishing/thumb.png',
-    'rooftop-snipers': 'public/apps/rooftop-snipers/img/thumb.png',
-    'drive-mad': 'public/apps/drive-mad/logo.jpg',
-    'run-3': 'public/apps/run-3/favicon.png',
-    'gladihoppers': 'public/apps/gladihoppers/fonts/thumb.png',
+    'fireboy-and-watergirl-3': 'scripts/icon-art/fireboy-and-watergirl-3.png',
+    'moto-x3m-spooky-land': 'scripts/icon-art/moto-x3m-spooky-land.png',
+    'moto-x3m-winter': 'scripts/icon-art/moto-x3m-winter.jpeg',
+    'moto-x3m-pool-party': 'scripts/icon-art/moto-x3m-pool-party.jpg',
+    'drift-boss': 'scripts/icon-art/drift-boss.png',
+    'time-shooter-3': 'scripts/icon-art/time-shooter-3.png',
+    'retro-bowl': 'scripts/icon-art/retro-bowl.jpg',
+    'bitlife': 'scripts/icon-art/bitlife.png',
+    'vex-6': 'scripts/icon-art/vex-6.jpeg',
+    'subway-surfers-nyc': 'scripts/icon-art/subway-surfers-nyc.png',
+    'tiny-fishing': 'scripts/icon-art/tiny-fishing.png',
+    'rooftop-snipers': 'scripts/icon-art/rooftop-snipers.png',
+    'drive-mad': 'scripts/icon-art/drive-mad.jpg',
+    'run-3': 'scripts/icon-art/run-3.png',
+    'gladihoppers': 'scripts/icon-art/gladihoppers.png',
 }
 
 
