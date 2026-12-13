@@ -185,7 +185,8 @@ button { cursor: pointer; }
 
 /* ---------- Light theme (original's trick: invert + hue-rotate) ---------- */
 :root[data-theme="light"],
-:root[data-theme="light"] :is(img, iframe, video, .ad-slot__unit, .native-ad__host, .tile__emoji, .viewer-info__art > span) {
+/* Ad boxes aren't listed: their ads are iframes, which are already flipped back. */
+:root[data-theme="light"] :is(img, iframe, video, .tile__emoji, .viewer-info__art > span) {
   filter: invert(1) hue-rotate(180deg);
 }
 :root[data-theme="light"] :is(iframe, .viewer-frame):fullscreen { filter: none; }
@@ -486,3 +487,15 @@ button { cursor: pointer; }
    so a slow, small or unfilled ad never leaves a big empty box. */
 .ad-slot--waiting { max-height: 0; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; overflow: hidden; border-color: transparent !important; opacity: 0; }
 .ad-slot--waiting .ad-label { display: none; }
+
+/* Side bars (two 160x600) on wide screens and a sticky bottom banner on phones: AdRails.astro.
+   They start see-through and take space only once their ad has drawn something. */
+.ad-rail { position: fixed; top: calc(var(--bar-h) + 18px); z-index: 15; width: 160px; height: 600px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.ad-rail--left { left: 12px; }
+.ad-rail--right { right: 12px; }
+.ad-rail.is-shown, .ad-sticky.is-shown { opacity: 1; pointer-events: auto; }
+.ad-rail iframe, .ad-sticky iframe { display: block; border: 0; }
+:root.has-rails .main-content { padding-left: 188px; padding-right: 188px; }
+.ad-sticky { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; padding: 4px 0 calc(4px + env(safe-area-inset-bottom)); background: #0b1018f2; border-top: 1px solid var(--line); opacity: 0; pointer-events: none; }
+:root.has-sticky body { padding-bottom: 60px; }
+.ad-sticky__close { position: absolute; top: -13px; right: 8px; width: 26px; height: 26px; padding: 0; color: #fff; font: 600 17px/24px system-ui, sans-serif; background: #1b2638; border: 1px solid #3a4b63; border-radius: 50%; cursor: pointer; }

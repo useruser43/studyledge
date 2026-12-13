@@ -1,0 +1,60 @@
+---
+// Break Room only: a 160x600 side bar at each edge on wide screens (1280px+ wide,
+// 680px+ tall), or a sticky 320x50 banner at the bottom on narrower screens, with
+// our own close button. Each ad runs in the sandboxed ad-frame.html like every
+// other unit, so it can't cover, redirect or pop up over the page. Nothing takes
+// space until its ad has drawn something.
+import { ads } from '../data/site';
+---
+<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, rail: ads.rail160, sticky: ads.banner320 } }}>
+  (function () {
+    if (!ads.enabledHosts.includes(location.hostname)) return;
+    try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
+    const root = document.documentElement;
+
+    function frameFor(unit, box, onShown) {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+      frame.setAttribute('scrolling', 'no');
+      frame.title = 'Advertisement';
+      frame.width = String(unit.width);
+      frame.height = String(unit.height);
+      frame.src = '/ad-frame.html?kind=banner&key=' + unit.key + '&w=' + unit.width + '&h=' + unit.height;
+      window.addEventListener('message', (e) => {
+        if (e.source === frame.contentWindow && e.data && e.data.slAdShown && !box.classList.contains('is-shown')) {
+          box.classList.add('is-shown');
+          onShown();
+        }
+      });
+      box.prepend(frame);
+    }
+
+    if (matchMedia('(min-width: 1280px) and (min-height: 680px)').matches) {
+      ['left', 'right'].forEach((side) => {
+        const box = document.createElement('aside');
+        box.className = 'ad-rail ad-rail--' + side;
+        box.setAttribute('aria-label', 'Advertisement');
+        document.body.appendChild(box);
+        frameFor(ads.rail, box, () => root.classList.add('has-rails'));
+      });
+    } else if (matchMedia('(max-width: 959px)').matches) {
+      try { if (sessionStorage.getItem('sl-sticky-closed')) return; } catch {}
+      const box = document.createElement('aside');
+      box.className = 'ad-sticky';
+      box.setAttribute('aria-label', 'Advertisement');
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'ad-sticky__close';
+      close.setAttribute('aria-label', 'Close ad');
+      close.textContent = '×';
+      close.addEventListener('click', () => {
+        box.remove();
+        root.classList.remove('has-sticky');
+        try { sessionStorage.setItem('sl-sticky-closed', '1'); } catch {}
+      });
+      box.appendChild(close);
+      document.body.appendChild(box);
+      frameFor(ads.sticky, box, () => root.classList.add('has-sticky'));
+    }
+  })();
+</script>

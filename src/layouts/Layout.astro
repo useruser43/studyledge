@@ -24,6 +24,7 @@ const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
 // Safe on every page without breaking the ad scripts: no plugins, no <base> or
 // form hijacking. (GitHub Pages can't send real headers; this is the meta version.)
 const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
+import AdRails from '../components/AdRails.astro';
 ---
 <!doctype html>
 <html lang="en" data-look={look}>
@@ -142,5 +143,6 @@ const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
       </script>
     )}
 
+    {look === 'dark' && <AdRails />}
   </body>
 </html>
