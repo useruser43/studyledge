@@ -499,4 +499,10 @@ button { cursor: pointer; }
 :root.has-rails .main-content { padding-left: 188px; padding-right: 188px; }
 .ad-sticky { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; padding: 4px 0 calc(4px + env(safe-area-inset-bottom)); background: #0b1018f2; border-top: 1px solid var(--line); opacity: 0; pointer-events: none; }
 :root.has-sticky body { padding-bottom: 60px; }
+/* Computers: just the 728x90 in a small centred tray, so it sits between the side bars. */
+.ad-sticky--wide { left: 50%; right: auto; transform: translateX(-50%); padding: 5px 6px; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; }
+:root.has-sticky--wide body { padding-bottom: 100px; }
+/* Keep the title player fully above the bottom banner. */
+:root.has-sticky .viewer-frame { height: min(calc(100svh - var(--bar-h) - 150px), 72vw); }
+:root.has-sticky--wide .viewer-frame { height: min(calc(100svh - var(--bar-h) - 190px), 72vw); }
 .ad-sticky__close { position: absolute; top: -13px; right: 8px; width: 26px; height: 26px; padding: 0; color: #fff; font: 600 17px/24px system-ui, sans-serif; background: #1b2638; border: 1px solid #3a4b63; border-radius: 50%; cursor: pointer; }

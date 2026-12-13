@@ -1,12 +1,12 @@
 ---
 // Break Room only: a 160x600 side bar at each edge on wide screens (1280px+ wide,
-// 680px+ tall), or a sticky 320x50 banner at the bottom on narrower screens, with
-// our own close button. Each ad runs in the sandboxed ad frame (ads.frame) like every
+// 680px+ tall), plus a banner stuck to the bottom edge on every screen (728x90 on
+// computers, 320x50 on phones) with our own close button. Each ad runs in the sandboxed ad frame (ads.frame) like every
 // other unit, so it can't cover, redirect or pop up over the page. Nothing takes
 // space until its ad has drawn something.
 import { ads } from '../data/site';
 ---
-<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, rail: ads.rail160, sticky: ads.banner320, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
+<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, rail: ads.rail160, sticky: ads.banner320, stickyWide: ads.banner728, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
   (function () {
     if (!ads.enabledHosts.includes(location.hostname)) return;
     try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
@@ -37,24 +37,27 @@ import { ads } from '../data/site';
         document.body.appendChild(box);
         frameFor(ads.rail, box, () => root.classList.add('has-rails'));
       });
-    } else if (matchMedia('(max-width: 959px)').matches) {
-      try { if (sessionStorage.getItem('sl-sticky-closed')) return; } catch {}
-      const box = document.createElement('aside');
-      box.className = 'ad-sticky';
-      box.setAttribute('aria-label', 'Advertisement');
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'ad-sticky__close';
-      close.setAttribute('aria-label', 'Close ad');
-      close.textContent = '×';
-      close.addEventListener('click', () => {
-        box.remove();
-        root.classList.remove('has-sticky');
-        try { sessionStorage.setItem('sl-sticky-closed', '1'); } catch {}
-      });
-      box.appendChild(close);
-      document.body.appendChild(box);
-      frameFor(ads.sticky, box, () => root.classList.add('has-sticky'));
     }
+
+    // Banner stuck to the bottom edge on every screen: 728x90 on computers,
+    // 320x50 on phones. Our own x hides it for the rest of the visit.
+    try { if (sessionStorage.getItem('sl-sticky-closed')) return; } catch {}
+    const wide = matchMedia('(min-width: 960px)').matches;
+    const box = document.createElement('aside');
+    box.className = 'ad-sticky' + (wide ? ' ad-sticky--wide' : '');
+    box.setAttribute('aria-label', 'Advertisement');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'ad-sticky__close';
+    close.setAttribute('aria-label', 'Close ad');
+    close.textContent = '\u00d7';
+    close.addEventListener('click', () => {
+      box.remove();
+      root.classList.remove('has-sticky', 'has-sticky--wide');
+      try { sessionStorage.setItem('sl-sticky-closed', '1'); } catch {}
+    });
+    box.appendChild(close);
+    document.body.appendChild(box);
+    frameFor(wide ? ads.stickyWide : ads.sticky, box, () => root.classList.add('has-sticky', ...(wide ? ['has-sticky--wide'] : [])));
   })();
 </script>
