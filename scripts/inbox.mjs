@@ -44,8 +44,20 @@ else {
     lines.push(`| ${r.slug}${broken.has(r.slug) ? ' ⚠ broken' : ''} | ${r.reporters} | ${r.recentReporters} | ${r.notes.map(plain).join('; ') || ' '} | ${day(r.first)} | ${day(r.last)} |`);
   lines.push('');
 }
+// Friend room reports: the room's recent messages at the time of the report.
+// Visitors typed these, so they stay plain text, quoted.
+const chats = x.chatReports ?? [];
+lines.push(`## Friend room reports (${chats.length})`, '');
+if (!chats.length) lines.push('None.', '');
+for (const c of chats) {
+  lines.push(`### Room ${c.code}: reported by ${c.reporters.map(plain).join(', ')} (${c.last.slice(0, 16).replace('T', ' ')} UTC)`, '');
+  if (!c.lines.length) lines.push('> (no messages yet)');
+  for (const l of c.lines) lines.push(`> **${plain(l.from)}** ${plain(l.m)}  `);
+  lines.push('');
+}
 lines.push(
   '## Handling', '',
+  '- Room handled: `POST /api/x/resolve {c: <code>, action: closed | dismissed}` (closed ends the room for everyone)',
   '- Request added or not wanted: `POST /api/x/resolve {q: <key>, action: added | dismissed}`',
   '- Report fixed: `POST /api/x/resolve {s: <slug>, action: fixed | hidden | dismissed}`',
   '- ⚠ broken = 3+ people on 3+ networks in 14 days.', '',
@@ -53,5 +65,5 @@ lines.push(
 );
 
 const md = lines.join('\n');
-if (out) { fs.writeFileSync(out, md); console.log(`wrote ${out}: ${requests.length} requests, ${reports.length} reports`); }
+if (out) { fs.writeFileSync(out, md); console.log(`wrote ${out}: ${requests.length} requests, ${reports.length} reports, ${chats.length} room reports`); }
 else console.log(md);

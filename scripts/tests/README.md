@@ -25,3 +25,13 @@ node scripts/tests/pick.mjs   # worker/pick.ts: rise by extra people, 3-person m
 ```
 
 - `node scripts/inbox.mjs [file.md]`: pulls open title requests and problem reports from the live site (admin key from ~/.config/studyledge/admin-key) into a Markdown list.
+
+# Title page additions (2026-12-14): More like this, likes, friend rooms
+
+```bash
+node scripts/tests/chat-filter.mjs                      # friend room word rules (no server needed)
+# local Worker, fresh state: rm -rf .wrangler/state && npm run dev:api  (with ADMIN_KEY_SHA256 of "testkey", see api.mjs)
+node scripts/tests/api.mjs                              # run first: expects an empty database
+node scripts/tests/rooms.mjs                            # /api/v likes, /api/c rooms, WebSocket rules, reports, owner close
+node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room (all outside requests blocked)
+```

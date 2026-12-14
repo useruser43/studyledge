@@ -5,6 +5,7 @@ export interface Env {
   DB?: D1Database;
   ASSETS: Fetcher;
   ADMIN_KEY_SHA256?: string;
+  CHAT?: DurableObjectNamespace;
   DEV?: string;
 }
 
@@ -24,6 +25,14 @@ export function ensureSchema(db: D1Database): Promise<void> {
       // Live counter (added 2026-12-14): one row per visitor, seen = minute number of the last heartbeat.
       db.prepare('CREATE TABLE IF NOT EXISTS live (visitor TEXT PRIMARY KEY, net TEXT NOT NULL, seen INTEGER NOT NULL)'),
       db.prepare('CREATE INDEX IF NOT EXISTS live_seen ON live (seen)'),
+      // Thumbs up/down (added 2026-12-14): v = 1 or -1, one per visitor id (which changes daily).
+      db.prepare('CREATE TABLE IF NOT EXISTS votes (slug TEXT NOT NULL, visitor TEXT NOT NULL, net TEXT NOT NULL, day TEXT NOT NULL, v INTEGER NOT NULL, PRIMARY KEY (slug, visitor))'),
+      db.prepare('CREATE INDEX IF NOT EXISTS votes_net ON votes (slug, net)'),
+      // Friend rooms (added 2026-12-14): codes, join attempts per network, and reports (message snapshots).
+      db.prepare('CREATE TABLE IF NOT EXISTS chat_rooms (code TEXT PRIMARY KEY, net TEXT NOT NULL, day TEXT NOT NULL, created TEXT NOT NULL, expires INTEGER NOT NULL, closed TEXT)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS chat_rooms_net ON chat_rooms (net, day)'),
+      db.prepare('CREATE TABLE IF NOT EXISTS chat_tries (net TEXT NOT NULL, hour INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (net, hour))'),
+      db.prepare('CREATE TABLE IF NOT EXISTS chat_reports (id INTEGER PRIMARY KEY, code TEXT NOT NULL, reporter TEXT NOT NULL, created TEXT NOT NULL, lines TEXT NOT NULL, resolved TEXT, resolution TEXT)'),
     ])
     // Added 2026-12-13: a per-day network id (see network()), so one machine
     // posing as many browsers can't outweigh real people. Older rows have none.

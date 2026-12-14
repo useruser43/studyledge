@@ -1,0 +1,279 @@
+---
+// Friend rooms (added 2026-12-14): a "Friends" button in the title bar opens a
+// small chat panel. Start a room (you get a 6-letter code) or join one with a
+// friend's code. The room follows you from title to title until you leave it
+// or it ends (24 hours), and shows which title each friend has open.
+// All rules (no numbers, links, contact info or swearing; 8 people; 24 hours)
+// are enforced by the server (worker/chat.ts, worker/chat-filter.ts). This
+// page only ever shows messages as plain text.
+// The panel stays hidden when the API isn't there (local dev, previews).
+import { room } from '../data/room';
+import { url } from '../lib/url';
+
+interface Props { slug: string; name: string }
+const { slug } = Astro.props;
+---
+<aside class="friends" data-friends hidden aria-label="Friend room">
+  <header class="friends__head">
+    <strong data-f-title>Friends</strong>
+    <button class="friends__x" type="button" data-f-close aria-label="Close panel">×</button>
+  </header>
+
+  <div class="friends__start" data-f-start>
+    <p class="friends__intro">Chat with friends while you're here. Start a room and share its code, or join with theirs.</p>
+    <label class="friends__label">Your name
+      <input class="friends__input" data-f-name maxlength="12" autocomplete="off" spellcheck="false" placeholder="Letters only" />
+    </label>
+    <button class="primary-button" type="button" data-f-new>Start a room</button>
+    <div class="friends__join">
+      <input class="friends__input friends__code" data-f-code maxlength="6" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code" />
+      <button class="secondary-button" type="button" data-f-join>Join</button>
+    </div>
+    <p class="friends__rules">No numbers, links or contact info. Rooms end after 24 hours.</p>
+    <p class="friends__status" data-f-status aria-live="polite"></p>
+  </div>
+
+  <div class="friends__room" data-f-room hidden>
+    <div class="friends__bar">
+      <span>Code <strong class="friends__codeval" data-f-codeval></strong></span>
+      <button class="friends__mini" type="button" data-f-copy>Copy</button>
+      <span class="friends__spacer"></span>
+      <button class="friends__mini" type="button" data-f-report>Report</button>
+      <button class="friends__mini" type="button" data-f-leave>Leave</button>
+    </div>
+    <ul class="friends__people" data-f-people></ul>
+    <ol class="friends__log" data-f-log aria-live="polite"></ol>
+    <p class="friends__note" data-f-note aria-live="assertive"></p>
+    <form class="friends__say" data-f-form>
+      <input class="friends__input" data-f-msg maxlength="120" autocomplete="off" placeholder="Message" aria-label="Message" />
+      <button class="primary-button" type="submit">Send</button>
+    </form>
+  </div>
+</aside>
+
+<script is:inline define:vars={{ slug, roomPath: url(`/${room}/`) }}>
+  (function () {
+    const $ = (s) => document.querySelector(s);
+    const panel = $('[data-friends]');
+    const actions = document.querySelector('.viewer-bar__actions');
+    if (!panel || !actions || !('WebSocket' in window)) return;
+    const KEY = 'sl-room';
+    const NAME = 'sl-room-name';
+    const load = () => { try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); return r && r.expires > Date.now() ? r : null; } catch { return null; } };
+    const save = (r) => { try { r ? localStorage.setItem(KEY, JSON.stringify(r)) : localStorage.removeItem(KEY); } catch {} };
+    const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const pretty = (s) => s.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+
+    // Only offer rooms when the API says they're on.
+    fetch('/api/c').then((r) => r.ok && (r.headers.get('Content-Type') || '').includes('json') ? r.json() : null).then((d) => { if (d && d.ok) init(); }).catch(() => {});
+
+    function init() {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'secondary-button friends-btn';
+      btn.setAttribute('aria-expanded', 'false');
+      btn.innerHTML = '<span aria-hidden="true">👥</span> Friends<span class="friends-btn__n" data-f-unread hidden></span>';
+      actions.prepend(btn);
+      const unread = btn.querySelector('[data-f-unread]');
+      let unseen = 0;
+      const open = (on) => {
+        panel.hidden = !on;
+        btn.setAttribute('aria-expanded', String(on));
+        if (on) { unseen = 0; unread.hidden = true; ($('[data-f-room]').hidden ? $('[data-f-name]') : $('[data-f-msg]')).focus(); }
+      };
+      btn.addEventListener('click', () => open(panel.hidden));
+      $('[data-f-close]').addEventListener('click', () => open(false));
+
+      const nameIn = $('[data-f-name]');
+      const codeIn = $('[data-f-code]');
+      const status = $('[data-f-status]');
+      try { nameIn.value = localStorage.getItem(NAME) || ''; } catch {}
+      codeIn.addEventListener('input', () => { codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+
+      let ws = null, current = null, me = null, retry = 0, timer = 0, pinger = 0;
+      const log = $('[data-f-log]');
+      const note = $('[data-f-note]');
+      const people = $('[data-f-people]');
+
+      function show(inRoom) {
+        $('[data-f-start]').hidden = inRoom;
+        $('[data-f-room]').hidden = !inRoom;
+        $('[data-f-title]').textContent = inRoom ? 'Friend room' : 'Friends';
+      }
+
+      function line(l) {
+        const li = document.createElement('li');
+        const who = document.createElement('strong');
+        who.textContent = l.from;
+        who.style.color = l.color;
+        const text = document.createElement('span');
+        text.textContent = ' ' + l.m;
+        li.append(who, text);
+        log.append(li);
+        while (log.children.length > 60) log.firstChild.remove();
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function members(list) {
+        people.replaceChildren(...list.map((m) => {
+          const li = document.createElement('li');
+          const dot = document.createElement('span');
+          dot.className = 'friends__dot';
+          dot.style.background = m.color;
+          const n = document.createElement('span');
+          n.textContent = m.id === me ? m.name + ' (you)' : m.name;
+          li.append(dot, n);
+          if (m.slug && m.id !== me) {
+            const a = document.createElement('a');
+            a.href = roomPath + m.slug + '/';
+            a.textContent = m.slug === slug ? 'here' : pretty(m.slug);
+            li.append(document.createTextNode(' · '), a);
+          }
+          return li;
+        }));
+      }
+
+      function leave(message) {
+        clearTimeout(timer);
+        clearInterval(pinger);
+        current = null;
+        save(null);
+        if (ws) { const w = ws; ws = null; try { w.close(); } catch {} }
+        log.replaceChildren();
+        people.replaceChildren();
+        note.textContent = '';
+        status.textContent = message || '';
+        show(false);
+      }
+
+      function connect(r) {
+        current = r;
+        save(r);
+        show(true);
+        $('[data-f-codeval]').textContent = r.code;
+        const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+        const sock = new WebSocket(proto + location.host + '/api/c/ws?c=' + r.code + '&n=' + encodeURIComponent(r.name) + '&s=' + encodeURIComponent(slug));
+        ws = sock;
+        sock.onmessage = (e) => {
+          let d; try { d = JSON.parse(e.data); } catch { return; }
+          if (d.t === 'hello') {
+            retry = 0;
+            me = d.you;
+            log.replaceChildren();
+            d.history.forEach(line);
+            members(d.members);
+            note.textContent = '';
+          } else if (d.t === 'members') members(d.members);
+          else if (d.t === 'msg') {
+            line(d);
+            if (panel.hidden && d.from !== current.name) { unseen++; unread.textContent = String(unseen > 9 ? '9+' : unseen); unread.hidden = false; }
+          } else if (d.t === 'blocked') note.textContent = d.why;
+          else if (d.t === 'reported') note.textContent = 'Report sent. Thanks. You can leave the room any time.';
+        };
+        sock.onopen = () => { clearInterval(pinger); pinger = setInterval(() => { try { sock.send('{"t":"ping"}'); } catch {} }, 45000); };
+        sock.onclose = (e) => {
+          clearInterval(pinger);
+          if (ws !== sock) return; // we left on purpose
+          ws = null;
+          const why = { 4000: 'That room has ended.', 4001: 'That room is full (8 people).', 4002: 'Someone in that room already has that name.', 4003: 'That room was closed.' }[e.code];
+          if (why) { leave(why); open(true); return; }
+          // Dropped: check the room still exists, then try again (up to ~30s apart).
+          note.textContent = 'Reconnecting…';
+          timer = setTimeout(async () => {
+            try {
+              const res = await post('/api/c/join', { c: r.code });
+              if (res.status === 404) { leave('That room has ended.'); return; }
+            } catch {}
+            if (current === r) connect(r);
+          }, Math.min(30000, 2000 * 2 ** retry++));
+        };
+      }
+
+      async function start(path, body) {
+        const name = nameIn.value.trim();
+        if (!/^[A-Za-z]+( [A-Za-z]+)?$/.test(name) || name.length < 2) { status.textContent = 'Names are 2–12 letters, nothing else.'; nameIn.focus(); return; }
+        status.textContent = '';
+        try { localStorage.setItem(NAME, name); } catch {}
+        try {
+          const res = await post(path, { ...body, n: name });
+          const d = await res.json().catch(() => ({}));
+          if (res.status === 400 && d.why) { status.textContent = d.why; nameIn.focus(); return; }
+          if (res.status === 404) { status.textContent = 'No room with that code.'; return; }
+          if (res.status === 429) { status.textContent = path === '/api/c' ? 'Too many new rooms today. Join a friend’s instead.' : 'Too many tries. Wait a bit.'; return; }
+          if (!res.ok || !d.code) throw new Error();
+          connect({ code: d.code, name, expires: d.expires });
+        } catch { status.textContent = 'Couldn’t reach the room. Try again.'; }
+      }
+      $('[data-f-new]').addEventListener('click', () => start('/api/c', {}));
+      $('[data-f-join]').addEventListener('click', () => {
+        if (codeIn.value.length !== 6) { status.textContent = 'Codes are 6 letters.'; codeIn.focus(); return; }
+        start('/api/c/join', { c: codeIn.value });
+      });
+      codeIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-f-join]').click(); });
+
+      $('[data-f-form]').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const box = $('[data-f-msg]');
+        const m = box.value.trim();
+        if (!m || !ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ t: 'say', m }));
+        box.value = '';
+        note.textContent = '';
+      });
+      $('[data-f-leave]').addEventListener('click', () => leave(''));
+      $('[data-f-report]').addEventListener('click', () => {
+        if (!ws || ws.readyState !== 1) return;
+        if (!confirm('Report this room? The recent messages are sent to the site owner to review.')) return;
+        ws.send('{"t":"report"}');
+      });
+      $('[data-f-copy]').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(current.code); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); } catch {}
+      });
+
+      // Keys typed in the panel belong to the panel, not the title underneath.
+      panel.addEventListener('keydown', (e) => e.stopPropagation());
+
+      const saved = load();
+      if (saved) connect(saved);
+      else save(null);
+    }
+  })();
+</script>
+
+<style is:global>
+  .friends { position: fixed; right: 12px; bottom: 12px; z-index: 60; display: flex; flex-direction: column; width: 320px; max-height: min(520px, calc(100vh - 90px)); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); font-size: 13px; }
+  .friends[hidden] { display: none; }
+  .friends__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line); font-family: var(--font-display); }
+  .friends__x { padding: 0 6px; color: var(--muted); background: none; border: 0; font-size: 20px; line-height: 1; cursor: pointer; }
+  .friends__x:hover { color: var(--text); }
+  .friends__start { display: flex; flex-direction: column; gap: 9px; padding: 12px; }
+  .friends__start[hidden], .friends__room[hidden] { display: none; }
+  .friends__intro, .friends__rules, .friends__status { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .friends__status { color: #ff8a7a; }
+  .friends__label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+  .friends__input { min-width: 0; padding: 7px 9px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; font: 13px var(--font-body); }
+  .friends__input:focus { outline: none; border-color: var(--blue); }
+  .friends__join { display: flex; gap: 6px; }
+  .friends__code { flex: 1; letter-spacing: 0.2em; text-transform: uppercase; }
+  .friends__room { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .friends__bar { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .friends__codeval { color: var(--text); letter-spacing: 0.12em; }
+  .friends__spacer { flex: 1; }
+  .friends__mini { padding: 2px 8px; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 999px; font: 12px var(--font-body); cursor: pointer; }
+  .friends__mini:hover { color: var(--text); border-color: var(--muted); }
+  .friends__people { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 7px 10px; list-style: none; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .friends__people a { color: var(--blue); }
+  .friends__dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; }
+  .friends__log { flex: 1; min-height: 140px; margin: 0; padding: 8px 10px; overflow-y: auto; list-style: none; line-height: 1.45; overflow-wrap: anywhere; }
+  .friends__log li + li { margin-top: 3px; }
+  .friends__note { margin: 0; padding: 0 10px; color: #ff8a7a; font-size: 12px; }
+  .friends__note:empty { display: none; }
+  .friends__say { display: flex; gap: 6px; padding: 8px 10px 10px; }
+  .friends__say .friends__input { flex: 1; }
+  .friends-btn { position: relative; }
+  .friends-btn__n { min-width: 16px; padding: 0 4px; color: #0b1726; background: #f5c542; border-radius: 999px; font-size: 10px; line-height: 16px; }
+  .friends-btn__n[hidden] { display: none; }
+  @media (max-width: 600px) {
+    .friends { right: 0; bottom: 0; left: 0; width: auto; max-height: 70vh; border-radius: 10px 10px 0 0; }
+  }
+</style>

@@ -5,17 +5,25 @@
 //   POST /api/r            {s, n?}      report a problem (once per visitor, title, day)
 //   POST /api/q            {t, n?}      request a title by name (once per visitor and name); owner-only list
 //   POST /api/h            {}           live heartbeat from an open Break Room page (every 2 min) → {ok, live}
+//   POST /api/v            {s, v}       thumbs up (1), down (-1) or take back (0) → {ok, up, down}
+//   GET  /api/c                         are friend rooms on? → {ok}
+//   POST /api/c            {n}          start a friend room as name n → {ok, code, expires} (400 {why} for a bad name)
+//   POST /api/c/join       {c, n?}      check a room code (and name) before connecting → {ok, code, expires} or 404
+//   GET  /api/c/ws?c=&n=&s=             WebSocket into room c as name n, on title s (see chat.ts)
 //   GET  /api/t                         top this week, trending (people, last 4 hours), all-time totals,
 //                                       and today's pick {s, kind: 'rise' | 'rotation'} (see pick.ts)
 //   GET  /api/x            (admin)      full stats for the weekly briefing
 //   POST /api/x/resolve    (admin) {s, action}   mark a title's open reports handled
 //                          (admin) {q, action}   mark a request handled (q = its key; action added | dismissed)
+//                          (admin) {c, action}   handle a friend room's reports (action closed | dismissed; closed ends the room)
 //
 // Only Break Room pages call these. Admin calls need "Authorization: Bearer <key>";
 // only the key's SHA-256 is stored here (ADMIN_KEY_SHA256 in wrangler.jsonc).
 import { room } from '../src/data/room';
 import { type Env, ensureSchema, salt, sha256, today, hourNumber, visitor, network } from './db';
 import { dailyOrder } from '../src/data/daily-picks';
+import { checkName } from './chat-filter';
+import { ChatRoom, ROOM_HOURS } from './chat';
 import { type Pick, choosePick, nyDay, nyMidnightHour, addDays, AVERAGE_DAYS, BREAK_DAYS } from './pick';
 
 const SITE_ORIGINS = ['https://studyledge.com', 'https://www.studyledge.com'];
@@ -38,6 +46,14 @@ const MAX_REQUEST = 80;
 const LIVE_MINUTES = 5;
 const LIVE_PER_NETWORK = 20;
 const RISE_PEOPLE_PER_NETWORK = 2;
+// Votes: at most this many people per network count toward one title's score
+// each day, so a classroom (or one machine) can't swing it alone.
+const VOTES_PER_NETWORK_TITLE = 5;
+// Friend rooms: new rooms per network per day, and code guesses per network per hour.
+const ROOMS_PER_NETWORK_DAY = 5;
+const ROOM_TRIES_PER_NETWORK_HOUR = 30;
+const ROOM_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels (no words), no digits
+const ROOM_CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{6}$/;
 
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
@@ -60,7 +76,7 @@ async function slugs(env: Env, base: string): Promise<Set<string>> {
   return set;
 }
 
-async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; t?: unknown; q?: unknown; action?: unknown } | Response> {
+async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; t?: unknown; q?: unknown; v?: unknown; c?: unknown; action?: unknown } | Response> {
   if (!(req.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) return fail(415, 'json only');
   const text = await req.text();
   if (text.length > MAX_BODY) return fail(413, 'too large');
@@ -94,6 +110,34 @@ async function requestList(db: D1Database) {
     .map((e) => ({ key: e.key, names: e.names, notes: e.notes, people: e.people.size, first: e.first, last: e.last }))
     .sort((a, b) => b.people - a.people || (a.last < b.last ? 1 : -1));
 }
+
+async function score(db: D1Database, slug: string) {
+  const r = await db
+    .prepare('SELECT COALESCE(SUM(v = 1), 0) AS up, COALESCE(SUM(v = -1), 0) AS down FROM votes WHERE slug = ?')
+    .bind(slug)
+    .first<{ up: number; down: number }>();
+  return { up: r?.up ?? 0, down: r?.down ?? 0 };
+}
+
+async function chatReportList(db: D1Database) {
+  const rows = (await db
+    .prepare('SELECT code, reporter, created, lines FROM chat_reports WHERE resolved IS NULL ORDER BY created')
+    .all<{ code: string; reporter: string; created: string; lines: string }>()).results;
+  const g = new Map<string, { code: string; reporters: string[]; first: string; last: string; lines: unknown[] }>();
+  for (const r of rows) {
+    const e = g.get(r.code) ?? { code: r.code, reporters: [], first: r.created, last: r.created, lines: [] };
+    e.reporters.push(r.reporter);
+    e.last = r.created;
+    e.lines = JSON.parse(r.lines); // the latest snapshot
+    g.set(r.code, e);
+  }
+  return [...g.values()];
+}
+
+const siteOrigin = (req: Request, env: Env) => {
+  const origin = req.headers.get('Origin') ?? '';
+  return SITE_ORIGINS.includes(origin) || (env.DEV === '1' && DEV_ORIGINS.includes(origin));
+};
 
 async function isAdmin(req: Request, env: Env): Promise<boolean> {
   const want = env.ADMIN_KEY_SHA256 ?? '';
@@ -209,13 +253,15 @@ async function adminStats(db: D1Database, all: Set<string>) {
   const unopened30 = [...all].filter((s) => !opened30.has(s)).sort();
 
   const requests = await requestList(db);
-  return { generated: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, reports, broken, unopened30, requests };
+  const chatReports = await chatReportList(db);
+  const rooms = (await db.prepare('SELECT COUNT(*) AS n FROM chat_rooms WHERE day >= ?').bind(daysAgo(6)).first<number>('n')) ?? 0;
+  return { generated: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, reports, broken, unopened30, requests, chatReports, roomsWeek: rooms };
 }
 
 async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const route = `${req.method} ${url.pathname.replace(/\/+$/, '')}`;
-  const known = ['/api/o', '/api/r', '/api/q', '/api/h', '/api/t', '/api/x', '/api/x/resolve'];
+  const known = ['/api/o', '/api/r', '/api/q', '/api/h', '/api/t', '/api/v', '/api/c', '/api/c/join', '/api/c/ws', '/api/x', '/api/x/resolve'];
   if (!known.includes(url.pathname.replace(/\/+$/, ''))) return fail(404, 'not found');
   if (!env.DB) return route === 'GET /api/t' ? json({ week: [], now: [], total: {} }) : fail(503, 'no database');
   const db = env.DB;
@@ -256,7 +302,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
         if (r.meta.changes > 0)
           await db.prepare('INSERT INTO open_totals (slug, n) VALUES (?, 1) ON CONFLICT(slug) DO UPDATE SET n = n + 1').bind(slug).run();
         const total = (await db.prepare('SELECT n FROM open_totals WHERE slug = ?').bind(slug).first<number>('n')) ?? 0;
-        return json({ ok: true, total });
+        return json({ ok: true, total, ...(await score(db, slug)) });
       }
       const note = typeof body.n === 'string' ? body.n.trim().slice(0, MAX_NOTE) : '';
       const used = (await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE net = ? AND day = ?').bind(net, day).first<number>('n')) ?? 0;
@@ -283,6 +329,97 @@ async function handle(req: Request, env: Env): Promise<Response> {
         .bind(LIVE_PER_NETWORK, minute - LIVE_MINUTES)
         .first<number>('n')) ?? 0;
       return json({ ok: true, live });
+    }
+    case 'POST /api/v': {
+      if (!siteOrigin(req, env)) return fail(403, 'origin');
+      const body = await readBody(req);
+      if (body instanceof Response) return body;
+      const slug = typeof body.s === 'string' ? body.s : '';
+      const v = body.v;
+      if (v !== 1 && v !== -1 && v !== 0) return fail(400, 'v must be 1, -1 or 0');
+      if (!(await slugs(env, req.url)).has(slug)) return fail(400, 'unknown title');
+      await ensureSchema(db);
+      const day = today();
+      const s = await salt(db);
+      const who = await visitor(req, s, day);
+      const net = await network(req, s, day);
+      if (v === 0) {
+        await db.prepare('DELETE FROM votes WHERE slug = ? AND visitor = ?').bind(slug, who).run();
+      } else {
+        const mine = await db.prepare('SELECT 1 AS x FROM votes WHERE slug = ? AND visitor = ?').bind(slug, who).first('x');
+        const used = mine ? 0 : (await db.prepare('SELECT COUNT(*) AS n FROM votes WHERE slug = ? AND net = ?').bind(slug, net).first<number>('n')) ?? 0;
+        if (used < VOTES_PER_NETWORK_TITLE)
+          await db
+            .prepare('INSERT INTO votes (slug, visitor, net, day, v) VALUES (?, ?, ?, ?, ?) ON CONFLICT(slug, visitor) DO UPDATE SET v = excluded.v')
+            .bind(slug, who, net, day, v)
+            .run();
+      }
+      return json({ ok: true, ...(await score(db, slug)) });
+    }
+    case 'GET /api/c':
+      return json({ ok: !!env.CHAT });
+    case 'POST /api/c':
+    case 'POST /api/c/join': {
+      if (!siteOrigin(req, env)) return fail(403, 'origin');
+      if (!env.CHAT) return fail(503, 'no rooms');
+      const body = await readBody(req);
+      if (body instanceof Response) return body;
+      if (route === 'POST /api/c' || body.n !== undefined) {
+        const nm = checkName(body.n);
+        if (!nm.ok) return json({ ok: false, error: 'name', why: nm.why }, 400);
+      }
+      await ensureSchema(db);
+      const day = today();
+      const s = await salt(db);
+      const net = await network(req, s, day);
+      const now = Date.now();
+      if (route === 'POST /api/c') {
+        const made = (await db.prepare('SELECT COUNT(*) AS n FROM chat_rooms WHERE net = ? AND day = ?').bind(net, day).first<number>('n')) ?? 0;
+        if (made >= ROOMS_PER_NETWORK_DAY) return fail(429, 'too many rooms today');
+        for (let i = 0; i < 5; i++) {
+          const code = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => ROOM_LETTERS[b % ROOM_LETTERS.length]).join('');
+          const r = await db
+            .prepare('INSERT OR IGNORE INTO chat_rooms (code, net, day, created, expires) VALUES (?, ?, ?, ?, ?)')
+            .bind(code, net, day, new Date(now).toISOString(), now + ROOM_HOURS * 3_600_000)
+            .run();
+          if (r.meta.changes > 0) return json({ ok: true, code, expires: now + ROOM_HOURS * 3_600_000 });
+        }
+        return fail(500, 'no code');
+      }
+      // Only wrong codes count toward the limit (guessing), so a busy school
+      // network rejoining real rooms never runs out.
+      const hour = hourNumber();
+      const tries = (await db.prepare('SELECT n FROM chat_tries WHERE net = ? AND hour = ?').bind(net, hour).first<number>('n')) ?? 0;
+      if (tries >= ROOM_TRIES_PER_NETWORK_HOUR) return fail(429, 'too many tries');
+      const code = typeof body.c === 'string' ? body.c.toUpperCase().replace(/[^A-Z]/g, '') : '';
+      const room = ROOM_CODE.test(code)
+        ? await db.prepare('SELECT expires FROM chat_rooms WHERE code = ? AND closed IS NULL').bind(code).first<{ expires: number }>()
+        : null;
+      if (!room || room.expires <= now) {
+        await db.prepare('INSERT INTO chat_tries (net, hour, n) VALUES (?, ?, 1) ON CONFLICT(net, hour) DO UPDATE SET n = n + 1').bind(net, hour).run();
+        return fail(404, 'no room');
+      }
+      return json({ ok: true, code, expires: room.expires });
+    }
+    case 'GET /api/c/ws': {
+      if (!siteOrigin(req, env)) return fail(403, 'origin');
+      if (!env.CHAT) return fail(503, 'no rooms');
+      if (req.headers.get('Upgrade') !== 'websocket') return fail(426, 'websocket only');
+      const code = url.searchParams.get('c') ?? '';
+      const name = checkName(url.searchParams.get('n'));
+      const slug = url.searchParams.get('s') ?? '';
+      if (!ROOM_CODE.test(code)) return fail(404, 'no room');
+      if (!name.ok) return fail(400, 'name');
+      if (!(await slugs(env, req.url)).has(slug)) return fail(400, 'unknown title');
+      await ensureSchema(db);
+      const room = await db.prepare('SELECT expires FROM chat_rooms WHERE code = ? AND closed IS NULL').bind(code).first<{ expires: number }>();
+      if (!room || room.expires <= Date.now()) return fail(404, 'no room');
+      const headers = new Headers(req.headers);
+      headers.set('X-Room-Code', code);
+      headers.set('X-Room-Expires', String(room.expires));
+      headers.set('X-Name', name.text);
+      headers.set('X-Slug', slug);
+      return env.CHAT.get(env.CHAT.idFromName(code)).fetch(new Request(req.url, { headers }));
     }
     case 'POST /api/q': {
       const origin = req.headers.get('Origin') ?? '';
@@ -318,6 +455,17 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const body = await readBody(req);
       if (body instanceof Response) return body;
       const action = typeof body.action === 'string' ? body.action : '';
+      if (typeof body.c === 'string') {
+        if (!ROOM_CODE.test(body.c) || !['closed', 'dismissed'].includes(action)) return fail(400, 'need c and action');
+        await ensureSchema(db);
+        const stamp = new Date().toISOString();
+        const r = await db.prepare('UPDATE chat_reports SET resolved = ?, resolution = ? WHERE code = ? AND resolved IS NULL').bind(stamp, action, body.c).run();
+        if (action === 'closed') {
+          await db.prepare('UPDATE chat_rooms SET closed = ? WHERE code = ?').bind(stamp, body.c).run();
+          if (env.CHAT) await env.CHAT.get(env.CHAT.idFromName(body.c)).fetch('https://room/close', { method: 'POST' });
+        }
+        return json({ ok: true, resolved: r.meta.changes });
+      }
       if (typeof body.q === 'string') {
         if (!body.q || !['added', 'dismissed'].includes(action)) return fail(400, 'need q and action');
         await ensureSchema(db);
@@ -341,6 +489,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
   }
 }
 
+export { ChatRoom };
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (!new URL(req.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
@@ -358,5 +508,9 @@ export default {
     await env.DB.prepare('DELETE FROM opens WHERE day < ?').bind(daysAgo(KEEP_OPENS_DAYS)).run();
     await env.DB.prepare('DELETE FROM live WHERE seen < ?').bind(Math.floor(Date.now() / 60_000) - 60).run();
     await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'pick:%' AND k < ?").bind(`pick:${addDays(nyDay(), -30)}`).run();
+    // Friend rooms: drop codes a week after they ended, and old join counts.
+    // (Messages themselves live in each room and are deleted when it ends.)
+    await env.DB.prepare('DELETE FROM chat_rooms WHERE expires < ?').bind(Date.now() - 7 * 86_400_000).run();
+    await env.DB.prepare('DELETE FROM chat_tries WHERE hour < ?').bind(hourNumber() - 24).run();
   },
 } satisfies ExportedHandler<Env>;

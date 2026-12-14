@@ -3,8 +3,10 @@
 // then description, controls, and ads underneath.
 import Layout from '../../layouts/Layout.astro';
 import AdBanner from '../../components/AdBanner.astro';
+import GameCard from '../../components/GameCard.astro';
+import FriendRoom from '../../components/FriendRoom.astro';
 import NativeAd from '../../components/NativeAd.astro';
-import { games, type Game } from '../../data/games';
+import { games, favorites, type Game } from '../../data/games';
 import { url } from '../../lib/url';
 import { room } from '../../data/room';
 
@@ -17,6 +19,25 @@ const { game } = Astro.props as { game: Game };
 const embedUrl = url(game.embed);
 const inBucket = game.embed.startsWith(`${filesHost}/`);
 const isExternal = /^https?:\/\//.test(game.embed) && !inBucket;
+
+// "More like this": up to 10 others from the same category. Shelf favourites
+// first, then a fixed mix that differs per title (so neighbours don't all show
+// the same row), topped up from everything else if the category is small.
+const mix = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const rank = (g: Game) => (favorites.includes(g.slug) ? 0 : 1);
+const order = (list: Game[]) => list.sort((a, b) => rank(a) - rank(b) || mix(game.slug + a.slug) - mix(game.slug + b.slug));
+const others = games.filter((g) => g.slug !== game.slug);
+const related: Record<string, string[]> = {
+  Racing: ['Driving'], Driving: ['Racing'], Action: ['Platformer', 'Adventure'], Platformer: ['Action', 'Adventure'],
+  Adventure: ['Platformer', 'Action'], Arcade: ['Casual'], Casual: ['Arcade'], Puzzle: ['Board', 'Casual'],
+  Board: ['Puzzle', 'Strategy'], Strategy: ['Simulation', 'Board'], Simulation: ['Strategy', 'Casual'], Sports: ['Arcade'],
+};
+const similar = order(others.filter((g) => g.category === game.category)).slice(0, 10);
+for (const cat of [...(related[game.category] ?? []), null]) {
+  if (similar.length >= 6) break;
+  const pool = others.filter((g) => !similar.includes(g) && (cat ? g.category === cat : true));
+  similar.push(...order(pool).slice(0, 6 - similar.length));
+}
 // HTML5 titles are other people's code: the sandbox stops them from
 // redirecting this page or opening pop-unders, while still letting them run.
 const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${filesHost}/apps/`)
@@ -51,6 +72,11 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     <div class="viewer-info__copy">
       <p class="viewer-info__desc">{game.description} <span class="viewer-info__cat">{game.category}</span><span class="viewer-info__opens" data-opens hidden></span></p>
       {game.controls && <p class="viewer-info__controls"><strong>Controls:</strong> {game.controls}</p>}
+      <div class="rate" data-rate hidden>
+        <button class="rate__btn" type="button" data-vote="1" aria-pressed="false" aria-label="Like"><span aria-hidden="true">👍</span></button>
+        <button class="rate__btn" type="button" data-vote="-1" aria-pressed="false" aria-label="Dislike"><span aria-hidden="true">👎</span></button>
+        <span class="rate__score" data-rate-score aria-live="polite"></span>
+      </div>
       <div class="report" data-report-box hidden>
         <button class="report__toggle" type="button" data-report>Report broken</button>
         <form class="report__form" data-report-form hidden>
@@ -63,11 +89,19 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     </div>
   </section>
 
+  <section class="row more-like" aria-labelledby="more-like-title">
+    <h2 class="row__title" id="more-like-title">More like this</h2>
+    <div class="row__track">
+      {similar.map((g) => <GameCard game={g} />)}
+    </div>
+  </section>
+
   <AdBanner />
   <NativeAd />
+  <FriendRoom slug={game.slug} name={game.name} />
 </Layout>
 
-<script is:inline>
+<script is:inline define:vars={{ keepHost: filesHost }}>
   (function () {
     const frame = document.querySelector('[data-frame]');
     const wrap = document.querySelector('[data-frame-wrap]');
@@ -78,6 +112,18 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     hook();
     // iPhones can't make a frame fullscreen: there the button opens the
     // viewer on its own in a new tab instead (fills the whole screen).
+    // Progress: titles save on this device by themselves. Ask the browser to
+    // keep that storage even when the disk runs low, here (Flash titles) and,
+    // through an invisible page, on the file address (every other title).
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch {}
+    if (frame.src.startsWith(keepHost)) {
+      const keep = document.createElement('iframe');
+      keep.src = keepHost + '/keep/index.html';
+      keep.hidden = true;
+      keep.setAttribute('aria-hidden', 'true');
+      keep.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      document.body.append(keep);
+    }
     const fsBtn = document.querySelector('[data-fullscreen]');
     const enter = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
     fsBtn?.addEventListener('click', async () => {
@@ -120,6 +166,42 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     const n = data.total || 0;
     const opens = document.querySelector('[data-opens]');
     if (n > 0) { opens.textContent = n.toLocaleString() + (n === 1 ? ' open' : ' opens'); opens.hidden = false; }
+
+    // Thumbs up/down. The score shows once 5 people have voted; your own vote
+    // is remembered on this device so the buttons stay lit.
+    const rate = document.querySelector('[data-rate]');
+    const score = document.querySelector('[data-rate-score]');
+    const voteKey = 'sl-vote-' + slug;
+    let mine = 0;
+    try { mine = Number(localStorage.getItem(voteKey)) || 0; } catch {}
+    const showRate = (up, down) => {
+      rate.querySelectorAll('[data-vote]').forEach((b) => {
+        const on = Number(b.dataset.vote) === mine;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      const all = up + down;
+      score.textContent = all >= 5 ? Math.round((up / all) * 100) + '% liked this (' + all.toLocaleString() + ')' : mine ? 'Thanks!' : 'Like it?';
+    };
+    let up = data.up || 0, down = data.down || 0;
+    showRate(up, down);
+    rate.hidden = false;
+    rate.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-vote]');
+      if (!b) return;
+      const v = Number(b.dataset.vote) === mine ? 0 : Number(b.dataset.vote);
+      const before = mine;
+      mine = v;
+      showRate(up, down);
+      try {
+        const res = await post('/api/v', { s: slug, v });
+        if (!res.ok) throw new Error(String(res.status));
+        const d = await res.json();
+        up = d.up || 0; down = d.down || 0;
+        try { v ? localStorage.setItem(voteKey, String(v)) : localStorage.removeItem(voteKey); } catch {}
+      } catch { mine = before; }
+      showRate(up, down);
+    });
 
     const box = document.querySelector('[data-report-box]');
     const btn = document.querySelector('[data-report]');

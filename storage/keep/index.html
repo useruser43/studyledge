@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Keep progress</title>
+</head>
+<body>
+<script>
+// Loaded invisibly by title pages. Titles stored in R2 run on this address
+// (files.studyledge.com) and keep their progress in its browser storage. This
+// asks the browser to keep that storage when the disk runs low instead of
+// clearing it. It reads and sends nothing. Upload: scripts/upload-keep.sh
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+</script>
+</body>
+</html>
