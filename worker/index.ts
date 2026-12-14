@@ -9,7 +9,7 @@
 //   GET  /api/c                         are friend rooms on? → {ok}
 //   POST /api/c            {n}          start a friend room as name n → {ok, code, expires} (400 {why} for a bad name)
 //   POST /api/c/join       {c, n?}      check a room code (and name) before connecting → {ok, code, expires} or 404
-//   GET  /api/c/ws?c=&n=&s=             WebSocket into room c as name n, on title s (see chat.ts)
+//   GET  /api/c/ws?c=&n=&s=             WebSocket into room c as name n, on title s ('' = the shelf) (see chat.ts)
 //   GET  /api/t                         top this week, trending (people, last 4 hours), all-time totals,
 //                                       and today's pick {s, kind: 'rise' | 'rotation'} (see pick.ts)
 //   GET  /api/x            (admin)      full stats for the weekly briefing
@@ -410,7 +410,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const slug = url.searchParams.get('s') ?? '';
       if (!ROOM_CODE.test(code)) return fail(404, 'no room');
       if (!name.ok) return fail(400, 'name');
-      if (!(await slugs(env, req.url)).has(slug)) return fail(400, 'unknown title');
+      if (slug && !(await slugs(env, req.url)).has(slug)) return fail(400, 'unknown title');
       await ensureSchema(db);
       const room = await db.prepare('SELECT expires FROM chat_rooms WHERE code = ? AND closed IS NULL').bind(code).first<{ expires: number }>();
       if (!room || room.expires <= Date.now()) return fail(404, 'no room');

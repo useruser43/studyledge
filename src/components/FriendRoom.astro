@@ -10,8 +10,11 @@
 import { room } from '../data/room';
 import { url } from '../lib/url';
 
-interface Props { slug: string; name: string }
-const { slug } = Astro.props;
+// slug: the title open on this page, or '' on the shelf. place: where the
+// Friends button goes (a selector); it's added as that element's first child
+// unless append is set.
+interface Props { slug?: string; place?: string; append?: boolean }
+const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.props;
 ---
 <aside class="friends" data-friends hidden aria-label="Friend room">
   <header class="friends__head">
@@ -51,11 +54,11 @@ const { slug } = Astro.props;
   </div>
 </aside>
 
-<script is:inline define:vars={{ slug, roomPath: url(`/${room}/`) }}>
+<script is:inline define:vars={{ slug, place, append, roomPath: url(`/${room}/`) }}>
   (function () {
     const $ = (s) => document.querySelector(s);
     const panel = $('[data-friends]');
-    const actions = document.querySelector('.viewer-bar__actions');
+    const actions = document.querySelector(place);
     if (!panel || !actions || !('WebSocket' in window)) return;
     const KEY = 'sl-room';
     const NAME = 'sl-room-name';
@@ -73,7 +76,7 @@ const { slug } = Astro.props;
       btn.className = 'secondary-button friends-btn';
       btn.setAttribute('aria-expanded', 'false');
       btn.innerHTML = '<span aria-hidden="true">👥</span> Friends<span class="friends-btn__n" data-f-unread hidden></span>';
-      actions.prepend(btn);
+      append ? actions.append(btn) : actions.prepend(btn);
       const unread = btn.querySelector('[data-f-unread]');
       let unseen = 0;
       const open = (on) => {
@@ -123,11 +126,13 @@ const { slug } = Astro.props;
           const n = document.createElement('span');
           n.textContent = m.id === me ? m.name + ' (you)' : m.name;
           li.append(dot, n);
-          if (m.slug && m.id !== me) {
+          if (m.id !== me && m.slug) {
             const a = document.createElement('a');
             a.href = roomPath + m.slug + '/';
             a.textContent = m.slug === slug ? 'here' : pretty(m.slug);
             li.append(document.createTextNode(' · '), a);
+          } else if (m.id !== me) {
+            li.append(document.createTextNode(' · on the shelf'));
           }
           return li;
         }));

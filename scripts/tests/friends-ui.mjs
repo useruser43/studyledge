@@ -111,6 +111,21 @@ ok('history-after-move', (await logText(a)).some((l) => l === 'Ana gg'), JSON.st
 await wait(500);
 ok('b-sees-a-moved', /Drift Boss/.test(await text(b, '[data-f-people]')), await text(b, '[data-f-people]'));
 
+// The shelf has the button too; someone there shows as "on the shelf".
+const c = await visitor();
+await c.goto(`${B}/${ROOM}/`, { waitUntil: 'load' });
+await wait(2000);
+ok('shelf-friends-btn', await vis(c, '.shelf-bar .friends-btn'));
+await c.click('.friends-btn');
+await c.type('[data-f-name]', 'Kai');
+await c.type('[data-f-code]', code);
+await c.click('[data-f-join]');
+await wait(1500);
+ok('shelf-joined', await vis(c, '[data-f-room]'));
+await wait(500);
+ok('b-sees-shelf', /Kai · on the shelf/.test(await text(b, '[data-f-people]')), await text(b, '[data-f-people]'));
+if (process.env.SHOT_DIR) await c.screenshot({ path: process.env.SHOT_DIR + '/shelf.png' });
+
 // Leave.
 await a.click('[data-f-leave]');
 await wait(800);

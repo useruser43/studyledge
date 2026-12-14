@@ -3,6 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import GameCard from '../../components/GameCard.astro';
 import AdBanner from '../../components/AdBanner.astro';
 import NativeAd from '../../components/NativeAd.astro';
+import FriendRoom from '../../components/FriendRoom.astro';
 import { games, categories, favorites } from '../../data/games';
 import { room } from '../../data/room';
 import officialIcons from '../../data/official-icons.json';
@@ -51,6 +52,7 @@ const topFallback = sorted.slice(0, TOP_N);
       Surprise me
     </button>
   </header>
+  <FriendRoom place=".shelf-bar" append />
 
   <div class="category-chips" role="group" aria-label="Filter by category">
     <button class="chip active" type="button" data-category="">All</button>
