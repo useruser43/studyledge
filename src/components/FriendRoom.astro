@@ -52,6 +52,10 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       <button class="primary-button" type="submit">Send</button>
     </form>
   </div>
+  <span class="friends__grip friends__grip--nw" data-f-grip="nw" aria-hidden="true"></span>
+  <span class="friends__grip friends__grip--ne" data-f-grip="ne" aria-hidden="true"></span>
+  <span class="friends__grip friends__grip--sw" data-f-grip="sw" aria-hidden="true"></span>
+  <span class="friends__grip friends__grip--se" data-f-grip="se" aria-hidden="true"></span>
 </aside>
 
 <script is:inline define:vars={{ slug, place, append, roomPath: url(`/${room}/`) }}>
@@ -85,16 +89,28 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
         if (on) { place(); unseen = 0; unread.hidden = true; ($('[data-f-room]').hidden ? $('[data-f-name]') : $('[data-f-msg]')).focus(); }
       };
 
-      // Drag the panel by its top strip to anywhere on the screen; it stays
-      // where you leave it (remembered on this device). Double-click the strip
-      // to put it back in the corner. Phones keep it docked at the bottom.
+      // Drag the panel by its top strip to anywhere on the screen, and resize
+      // it from any corner; it keeps its place and size (remembered on this
+      // device). Double-click the strip to put it back in the corner at its
+      // usual size. Phones keep it docked at the bottom.
       const POS = 'sl-room-pos';
       const head = panel.querySelector('.friends__head');
       const phone = () => matchMedia('(max-width: 600px)').matches;
       let pos = null;
       try { pos = JSON.parse(localStorage.getItem(POS) || 'null'); } catch {}
+      const MIN_W = 260, MIN_H = 240;
       function place() {
-        if (!pos || phone()) { panel.style.left = panel.style.top = panel.style.right = panel.style.bottom = ''; return; }
+        if (!pos || phone()) {
+          for (const k of ['left', 'top', 'right', 'bottom', 'width', 'height', 'maxHeight']) panel.style[k] = '';
+          return;
+        }
+        if (pos.w && pos.h) {
+          Object.assign(panel.style, {
+            width: Math.max(MIN_W, Math.min(innerWidth, pos.w)) + 'px',
+            height: Math.max(MIN_H, Math.min(innerHeight, pos.h)) + 'px',
+            maxHeight: 'none',
+          });
+        }
         const w = panel.offsetWidth, h = panel.offsetHeight;
         const x = Math.max(0, Math.min(innerWidth - w, pos.x));
         const y = Math.max(0, Math.min(innerHeight - h, pos.y));
@@ -111,7 +127,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       });
       head.addEventListener('pointermove', (e) => {
         if (!drag) return;
-        pos = { x: e.clientX - drag.dx, y: e.clientY - drag.dy };
+        pos = { ...pos, x: e.clientX - drag.dx, y: e.clientY - drag.dy };
         place();
       });
       const drop = () => {
@@ -119,9 +135,42 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
         drag = null;
         panel.classList.remove('is-dragging');
         const r = panel.getBoundingClientRect();
-        pos = { x: r.left, y: r.top };
+        pos = { ...pos, x: r.left, y: r.top };
         try { localStorage.setItem(POS, JSON.stringify(pos)); } catch {}
       };
+
+      // Corner grips: the corner follows the pointer, the opposite one stays put.
+      panel.querySelectorAll('[data-f-grip]').forEach((grip) => {
+        const dir = grip.dataset.fGrip;
+        let start = null;
+        grip.addEventListener('pointerdown', (e) => {
+          if (phone() || e.button !== 0) return;
+          const r = panel.getBoundingClientRect();
+          start = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, r: r.right, b: r.bottom };
+          grip.setPointerCapture(e.pointerId);
+          panel.classList.add('is-dragging');
+          e.preventDefault();
+        });
+        grip.addEventListener('pointermove', (e) => {
+          if (!start) return;
+          const dx = e.clientX - start.x, dy = e.clientY - start.y;
+          let { l, t, r, b } = start;
+          if (dir.includes('w')) l = Math.max(0, Math.min(r - MIN_W, l + dx));
+          if (dir.includes('e')) r = Math.min(innerWidth, Math.max(l + MIN_W, r + dx));
+          if (dir.includes('n')) t = Math.max(0, Math.min(b - MIN_H, t + dy));
+          if (dir.includes('s')) b = Math.min(innerHeight, Math.max(t + MIN_H, b + dy));
+          pos = { x: l, y: t, w: r - l, h: b - t };
+          place();
+        });
+        const end = () => {
+          if (!start) return;
+          start = null;
+          panel.classList.remove('is-dragging');
+          try { localStorage.setItem(POS, JSON.stringify(pos)); } catch {}
+        };
+        grip.addEventListener('pointerup', end);
+        grip.addEventListener('pointercancel', end);
+      });
       head.addEventListener('pointerup', drop);
       head.addEventListener('pointercancel', drop);
       head.addEventListener('dblclick', (e) => {
@@ -299,6 +348,14 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
   .friends__head { cursor: grab; touch-action: none; user-select: none; }
   .friends.is-dragging { opacity: 0.92; box-shadow: 0 16px 50px rgba(0, 0, 0, 0.6); }
   .friends.is-dragging .friends__head { cursor: grabbing; }
+  .friends__grip { position: absolute; z-index: 1; width: 14px; height: 14px; touch-action: none; }
+  .friends__grip--nw { top: -4px; left: -4px; cursor: nwse-resize; }
+  .friends__grip--se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+  .friends__grip--ne { top: -4px; right: -4px; cursor: nesw-resize; }
+  .friends__grip--sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+  .friends__grip--nw::after, .friends__grip--se::after { content: ''; position: absolute; inset: 4px; border-radius: 2px; }
+  .friends:hover .friends__grip--nw::after { border-top: 2px solid var(--muted); border-left: 2px solid var(--muted); }
+  .friends:hover .friends__grip--se::after { border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); }
   .friends__x { padding: 0 6px; color: var(--muted); background: none; border: 0; font-size: 20px; line-height: 1; cursor: pointer; }
   .friends__x:hover { color: var(--text); }
   .friends__start { display: flex; flex-direction: column; gap: 9px; padding: 12px; }
@@ -330,6 +387,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
   .friends-btn__n[hidden] { display: none; }
   @media (max-width: 600px) {
     .friends__head { cursor: default; }
+    .friends__grip { display: none; }
     .friends { right: 0; bottom: 0; left: 0; width: auto; max-height: 70vh; border-radius: 10px 10px 0 0; }
   }
 </style>

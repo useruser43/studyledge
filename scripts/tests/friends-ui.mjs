@@ -120,6 +120,40 @@ await a.mouse.move(2, 2, { steps: 5 });
 await a.mouse.up();
 const clamped = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; });
 ok('drag-stays-on-screen', clamped.x === 0 && clamped.y === 0, JSON.stringify(clamped));
+// Resize from the bottom-right corner: bigger, and never below the minimum.
+const size = () => a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; });
+const before = await size();
+await a.mouse.move(before.w - 2, before.h - 2);
+await a.mouse.down();
+await a.mouse.move(before.w + 200, before.h + 150, { steps: 6 });
+await a.mouse.up();
+const bigger = await size();
+ok('resize-bigger', bigger.w === before.w + 202 && bigger.h === before.h + 152 && bigger.x === 0 && bigger.y === 0, JSON.stringify({ before, bigger }));
+await a.mouse.move(bigger.w - 2, bigger.h - 2);
+await a.mouse.down();
+await a.mouse.move(20, 20, { steps: 6 });
+await a.mouse.up();
+const tiny = await size();
+ok('resize-minimum', tiny.w === 260 && tiny.h === 240, JSON.stringify(tiny));
+// Top-left corner grows it up and left, keeping the bottom-right corner fixed.
+await a.mouse.move(60, 15);
+await a.mouse.down();
+await a.mouse.move(360, 215, { steps: 6 });
+await a.mouse.up();
+const moved2 = await size();
+await a.mouse.move(moved2.x + 2, moved2.y + 2);
+await a.mouse.down();
+await a.mouse.move(moved2.x - 98, moved2.y - 98, { steps: 6 });
+await a.mouse.up();
+const grown = await size();
+ok('resize-from-top-left', grown.x === moved2.x - 100 && grown.y === moved2.y - 100 && grown.x + grown.w === moved2.x + moved2.w && grown.y + grown.h === moved2.y + moved2.h, JSON.stringify({ moved2, grown }));
+const log = await a.$eval('[data-f-log]', (el) => el.getBoundingClientRect().height);
+ok('log-fills-panel', log > 150, String(log));
+// Back to 0,0 at a known size for the checks below.
+await a.mouse.move(grown.x + 60, grown.y + 15);
+await a.mouse.down();
+await a.mouse.move(2, 2, { steps: 5 });
+await a.mouse.up();
 await a.click('[data-f-close]');
 
 // The room follows A to another title, with history.
@@ -129,9 +163,11 @@ await a.click('.friends-btn');
 ok('room-follows', (await text(a, '[data-f-codeval]')) === code);
 const kept = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; });
 ok('position-remembered', kept.x === 0 && kept.y === 0, JSON.stringify(kept));
+const keptSize = await a.$eval('[data-friends]', (el) => Math.round(el.getBoundingClientRect().width));
+ok('size-remembered', keptSize === 360, String(keptSize));
 await a.click('.friends__head', { count: 2 });
-const reset = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return Math.round(innerWidth - r.right); });
-ok('double-click-resets', reset === 12, String(reset));
+const reset = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { gap: Math.round(innerWidth - r.right), w: Math.round(r.width) }; });
+ok('double-click-resets', reset.gap === 12 && reset.w === 320, JSON.stringify(reset));
 ok('history-after-move', (await logText(a)).some((l) => l === 'Ana gg'), JSON.stringify(await logText(a)));
 await wait(500);
 ok('b-sees-a-moved', /Drift Boss/.test(await text(b, '[data-f-people]')), await text(b, '[data-f-people]'));
