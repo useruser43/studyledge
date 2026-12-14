@@ -102,11 +102,36 @@ await b.keyboard.press('Enter');
 await wait(800);
 ok('unread-badge', (await text(a, '[data-f-unread]')) === '1', await text(a, '[data-f-unread]'));
 
+// Drag the panel by its top strip; it stays there after moving pages.
+await a.click('.friends-btn');
+const head = await a.$eval('.friends__head', (el) => { const r = el.getBoundingClientRect(); return { x: r.left + 60, y: r.top + 15 }; });
+await a.mouse.move(head.x, head.y);
+await a.mouse.down();
+await a.mouse.move(head.x - 600, head.y - 300, { steps: 8 });
+await a.mouse.up();
+const moved = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; });
+ok('drag-moves', moved.x < 500 && moved.y < 250, JSON.stringify(moved));
+// Grabbed 60px into the strip and dropped at the screen corner: the panel
+// would hang off the left/top edge, so it's held at 0, 0.
+const head2 = await a.$eval('.friends__head', (el) => { const r = el.getBoundingClientRect(); return { x: r.left + 60, y: r.top + 15 }; });
+await a.mouse.move(head2.x, head2.y);
+await a.mouse.down();
+await a.mouse.move(2, 2, { steps: 5 });
+await a.mouse.up();
+const clamped = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; });
+ok('drag-stays-on-screen', clamped.x === 0 && clamped.y === 0, JSON.stringify(clamped));
+await a.click('[data-f-close]');
+
 // The room follows A to another title, with history.
 await a.goto(`${B}/${ROOM}/drift-boss/`, { waitUntil: 'load' });
 await wait(2500);
 await a.click('.friends-btn');
 ok('room-follows', (await text(a, '[data-f-codeval]')) === code);
+const kept = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; });
+ok('position-remembered', kept.x === 0 && kept.y === 0, JSON.stringify(kept));
+await a.click('.friends__head', { count: 2 });
+const reset = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return Math.round(innerWidth - r.right); });
+ok('double-click-resets', reset === 12, String(reset));
 ok('history-after-move', (await logText(a)).some((l) => l === 'Ana gg'), JSON.stringify(await logText(a)));
 await wait(500);
 ok('b-sees-a-moved', /Drift Boss/.test(await text(b, '[data-f-people]')), await text(b, '[data-f-people]'));

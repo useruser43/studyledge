@@ -17,7 +17,7 @@ interface Props { slug?: string; place?: string; append?: boolean }
 const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.props;
 ---
 <aside class="friends" data-friends hidden aria-label="Friend room">
-  <header class="friends__head">
+  <header class="friends__head" title="Drag to move · double-click to reset">
     <strong data-f-title>Friends</strong>
     <button class="friends__x" type="button" data-f-close aria-label="Close panel">×</button>
   </header>
@@ -82,8 +82,55 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       const open = (on) => {
         panel.hidden = !on;
         btn.setAttribute('aria-expanded', String(on));
-        if (on) { unseen = 0; unread.hidden = true; ($('[data-f-room]').hidden ? $('[data-f-name]') : $('[data-f-msg]')).focus(); }
+        if (on) { place(); unseen = 0; unread.hidden = true; ($('[data-f-room]').hidden ? $('[data-f-name]') : $('[data-f-msg]')).focus(); }
       };
+
+      // Drag the panel by its top strip to anywhere on the screen; it stays
+      // where you leave it (remembered on this device). Double-click the strip
+      // to put it back in the corner. Phones keep it docked at the bottom.
+      const POS = 'sl-room-pos';
+      const head = panel.querySelector('.friends__head');
+      const phone = () => matchMedia('(max-width: 600px)').matches;
+      let pos = null;
+      try { pos = JSON.parse(localStorage.getItem(POS) || 'null'); } catch {}
+      function place() {
+        if (!pos || phone()) { panel.style.left = panel.style.top = panel.style.right = panel.style.bottom = ''; return; }
+        const w = panel.offsetWidth, h = panel.offsetHeight;
+        const x = Math.max(0, Math.min(innerWidth - w, pos.x));
+        const y = Math.max(0, Math.min(innerHeight - h, pos.y));
+        Object.assign(panel.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+      }
+      let drag = null;
+      head.addEventListener('pointerdown', (e) => {
+        if (phone() || e.button !== 0 || e.target.closest('button')) return;
+        const r = panel.getBoundingClientRect();
+        drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+        head.setPointerCapture(e.pointerId);
+        panel.classList.add('is-dragging');
+        e.preventDefault();
+      });
+      head.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        pos = { x: e.clientX - drag.dx, y: e.clientY - drag.dy };
+        place();
+      });
+      const drop = () => {
+        if (!drag) return;
+        drag = null;
+        panel.classList.remove('is-dragging');
+        const r = panel.getBoundingClientRect();
+        pos = { x: r.left, y: r.top };
+        try { localStorage.setItem(POS, JSON.stringify(pos)); } catch {}
+      };
+      head.addEventListener('pointerup', drop);
+      head.addEventListener('pointercancel', drop);
+      head.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        pos = null;
+        try { localStorage.removeItem(POS); } catch {}
+        place();
+      });
+      addEventListener('resize', () => { if (!panel.hidden) place(); });
       btn.addEventListener('click', () => open(panel.hidden));
       $('[data-f-close]').addEventListener('click', () => open(false));
 
@@ -249,6 +296,9 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
   .friends { position: fixed; right: 12px; bottom: 12px; z-index: 60; display: flex; flex-direction: column; width: 320px; max-height: min(520px, calc(100vh - 90px)); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); font-size: 13px; }
   .friends[hidden] { display: none; }
   .friends__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line); font-family: var(--font-display); }
+  .friends__head { cursor: grab; touch-action: none; user-select: none; }
+  .friends.is-dragging { opacity: 0.92; box-shadow: 0 16px 50px rgba(0, 0, 0, 0.6); }
+  .friends.is-dragging .friends__head { cursor: grabbing; }
   .friends__x { padding: 0 6px; color: var(--muted); background: none; border: 0; font-size: 20px; line-height: 1; cursor: pointer; }
   .friends__x:hover { color: var(--text); }
   .friends__start { display: flex; flex-direction: column; gap: 9px; padding: 12px; }
@@ -279,6 +329,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
   .friends-btn__n { min-width: 16px; padding: 0 4px; color: #0b1726; background: #f5c542; border-radius: 999px; font-size: 10px; line-height: 16px; }
   .friends-btn__n[hidden] { display: none; }
   @media (max-width: 600px) {
+    .friends__head { cursor: default; }
     .friends { right: 0; bottom: 0; left: 0; width: auto; max-height: 70vh; border-radius: 10px 10px 0 0; }
   }
 </style>
