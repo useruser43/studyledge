@@ -83,6 +83,7 @@ import AdRails from '../components/AdRails.astro';
             </>
           ) : (
             <>
+              <span class="live-count" data-live hidden><span class="live-count__dot" aria-hidden="true"></span><span data-live-n></span></span>
               <a href={url('/')} title="Shortcut: the ` key">Study</a>
               <button class="theme-toggle" type="button" aria-pressed="false" data-theme-toggle>Light mode</button>
             </>
@@ -139,6 +140,33 @@ import AdRails from '../components/AdRails.astro';
           };
           addEventListener('keydown', go, true);
           window.__slQuickSwitch = go;
+        })();
+      </script>
+    )}
+
+    {/* Live counter: people with a Break Room page open in the last 5 minutes (/api/h). Stays hidden without the API. */}
+    {look === 'dark' && (
+      <script is:inline>
+        (function () {
+          const box = document.querySelector('[data-live]');
+          const n = document.querySelector('[data-live-n]');
+          if (!box) return;
+          let last = 0;
+          async function beat() {
+            if (document.visibilityState !== 'visible') return;
+            last = Date.now();
+            try {
+              const res = await fetch('/api/h', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+              if (!res.ok || !(res.headers.get('Content-Type') || '').includes('json')) return;
+              const d = await res.json();
+              if (typeof d.live !== 'number' || d.live < 1) return;
+              n.textContent = d.live.toLocaleString() + ' here now';
+              box.hidden = false;
+            } catch {}
+          }
+          beat();
+          setInterval(beat, 120000);
+          document.addEventListener('visibilitychange', () => { if (Date.now() - last > 60000) beat(); });
         })();
       </script>
     )}

@@ -177,5 +177,19 @@ const admin = (path, init = {}, key = KEY) =>
   ok('q-resolve-bad-action', bad.status === 400, String(bad.status));
 }
 
+// Live counter (POST /api/h): people with a page open in the last 5 minutes.
+{
+  const bad = await post('/api/h', {}, { origin: 'https://evil.example' });
+  ok('h-bad-origin', bad.status === 403, String(bad.status));
+  const a = await (await post('/api/h', {}, { ua: 'live-a' })).json();
+  const a2 = await (await post('/api/h', {}, { ua: 'live-a' })).json();
+  const b = await (await post('/api/h', {}, { ua: 'live-b' })).json();
+  ok('h-count', a.ok && a2.live === a.live && b.live === a.live + 1, `${a.live} ${a2.live} ${b.live}`);
+  const before = b.live;
+  let last;
+  for (let i = 0; i < 40; i++) last = await (await post('/api/h', {}, { ua: 'live-fake' + i, ip: '10.66.0.9' })).json();
+  ok('h-network-cap', last.live - before === 20, String(last.live - before));
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

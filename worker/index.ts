@@ -4,6 +4,7 @@
 //   POST /api/o            {s}          count an open (once per visitor, title, hour) → {ok, total}
 //   POST /api/r            {s, n?}      report a problem (once per visitor, title, day)
 //   POST /api/q            {t, n?}      request a title by name (once per visitor and name); owner-only list
+//   POST /api/h            {}           live heartbeat from an open Break Room page (every 2 min) → {ok, live}
 //   GET  /api/t                         top this week, trending (people, last 4 hours), all-time totals,
 //                                       and today's pick {s, kind: 'rise' | 'rotation'} (see pick.ts)
 //   GET  /api/x            (admin)      full stats for the weekly briefing
@@ -32,6 +33,10 @@ const OPENS_PER_NETWORK_HOUR = 60;
 const REPORTS_PER_NETWORK_DAY = 10;
 const REQUESTS_PER_NETWORK_DAY = 5;
 const MAX_REQUEST = 80;
+// Live counter: people whose page sent a heartbeat in the last 5 minutes,
+// at most 20 counted per network so one machine can't fake a crowd.
+const LIVE_MINUTES = 5;
+const LIVE_PER_NETWORK = 20;
 const RISE_PEOPLE_PER_NETWORK = 2;
 
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -210,7 +215,7 @@ async function adminStats(db: D1Database, all: Set<string>) {
 async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const route = `${req.method} ${url.pathname.replace(/\/+$/, '')}`;
-  const known = ['/api/o', '/api/r', '/api/q', '/api/t', '/api/x', '/api/x/resolve'];
+  const known = ['/api/o', '/api/r', '/api/q', '/api/h', '/api/t', '/api/x', '/api/x/resolve'];
   if (!known.includes(url.pathname.replace(/\/+$/, ''))) return fail(404, 'not found');
   if (!env.DB) return route === 'GET /api/t' ? json({ week: [], now: [], total: {} }) : fail(503, 'no database');
   const db = env.DB;
@@ -261,6 +266,23 @@ async function handle(req: Request, env: Env): Promise<Response> {
         .bind(slug, who, day, note, new Date().toISOString(), net)
         .run();
       return json(r.meta.changes > 0 ? { ok: true } : { ok: true, dup: true });
+    }
+    case 'POST /api/h': {
+      const origin = req.headers.get('Origin') ?? '';
+      const allowed = SITE_ORIGINS.includes(origin) || (env.DEV === '1' && DEV_ORIGINS.includes(origin));
+      if (!allowed) return fail(403, 'origin');
+      await ensureSchema(db);
+      const day = today();
+      const s = await salt(db);
+      const who = await visitor(req, s, day);
+      const net = await network(req, s, day);
+      const minute = Math.floor(Date.now() / 60_000);
+      await db.prepare('INSERT INTO live (visitor, net, seen) VALUES (?, ?, ?) ON CONFLICT(visitor) DO UPDATE SET seen = excluded.seen, net = excluded.net').bind(who, net, minute).run();
+      const live = (await db
+        .prepare('SELECT COALESCE(SUM(MIN(n, ?)), 0) AS n FROM (SELECT COUNT(*) AS n FROM live WHERE seen > ? GROUP BY net)')
+        .bind(LIVE_PER_NETWORK, minute - LIVE_MINUTES)
+        .first<number>('n')) ?? 0;
+      return json({ ok: true, live });
     }
     case 'POST /api/q': {
       const origin = req.headers.get('Origin') ?? '';
@@ -334,6 +356,7 @@ export default {
     if (!env.DB) return;
     await ensureSchema(env.DB);
     await env.DB.prepare('DELETE FROM opens WHERE day < ?').bind(daysAgo(KEEP_OPENS_DAYS)).run();
+    await env.DB.prepare('DELETE FROM live WHERE seen < ?').bind(Math.floor(Date.now() / 60_000) - 60).run();
     await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'pick:%' AND k < ?").bind(`pick:${addDays(nyDay(), -30)}`).run();
   },
 } satisfies ExportedHandler<Env>;

@@ -21,6 +21,9 @@ export function ensureSchema(db: D1Database): Promise<void> {
       // Title requests (added 2026-12-13). key = the name lowercased with only letters and digits, for grouping.
       db.prepare('CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', visitor TEXT NOT NULL, net TEXT NOT NULL, day TEXT NOT NULL, created TEXT NOT NULL, resolved TEXT, resolution TEXT, UNIQUE (key, visitor))'),
       db.prepare('CREATE INDEX IF NOT EXISTS requests_net ON requests (net, day)'),
+      // Live counter (added 2026-12-14): one row per visitor, seen = minute number of the last heartbeat.
+      db.prepare('CREATE TABLE IF NOT EXISTS live (visitor TEXT PRIMARY KEY, net TEXT NOT NULL, seen INTEGER NOT NULL)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS live_seen ON live (seen)'),
     ])
     // Added 2026-12-13: a per-day network id (see network()), so one machine
     // posing as many browsers can't outweigh real people. Older rows have none.

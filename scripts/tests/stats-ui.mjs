@@ -114,6 +114,14 @@ if (mode === 'api') {
 } else {
   ok('request-hidden-static', !(await vis('[data-request]')));
 }
+// Live counter in the top bar: shown with the API, hidden without it.
+if (mode === 'api') {
+  const live = await text('[data-live]');
+  ok('live-count', (await vis('[data-live]')) && /^\d+ here now$/.test(live || ''), live);
+  await page.screenshot({ path: process.env.LIVESHOT ?? '/tmp/live.png', clip: { x: 0, y: 0, width: 1280, height: 120 } });
+} else {
+  ok('live-hidden-static', !(await vis('[data-live]')));
+}
 ok('no-page-errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
 await browser.close();
 console.log(failed ? `\n${failed} failed` : '\nall passed');
