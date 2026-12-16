@@ -4,9 +4,14 @@
 import { games, type Game } from '../data/games';
 import { url } from '../lib/url';
 import { room } from '../data/room';
+import officialIcons from '../data/official-icons.json';
 
-interface Props { game: Game }
-const { game } = Astro.props;
+// big: this tile's place among the shelf's 6 big tiles (0-5), set at build
+// time for the fallback titles; the shelf script moves the big tiles to this
+// week's most-opened titles once the stats arrive.
+interface Props { game: Game; big?: number }
+const { game, big } = Astro.props;
+const isBig = big !== undefined;
 
 // "New" badge: added in the last 14 days (checked at build time), but never
 // for the very first batch, so the launch shelf isn't all "New".
@@ -16,7 +21,10 @@ const isNew =
   Date.now() - new Date(game.added).getTime() < 14 * 24 * 60 * 60 * 1000;
 ---
 <a
-  class="tile"
+  class:list={['tile', { 'tile--big': isBig, 'tile--right': isBig && big % 2 === 1 }]}
+  style={isBig ? `--big-row: ${1 + big * 5}` : undefined}
+  data-big={isBig ? big : undefined}
+  data-art={officialIcons.includes(game.slug) ? 'official' : 'made'}
   href={url(`/${room}/${game.slug}/`)}
   title={game.name}
   data-slug={game.slug}
@@ -25,7 +33,7 @@ const isNew =
   data-description={game.description.toLowerCase()}
 >
   <span class="tile__pic">
-    <img class="tile__img" src={url(`/icons/${game.slug}.webp`)} alt="" width="256" height="256" loading="lazy" decoding="async" />
+    <img class="tile__img" src={url(isBig ? `/icons/big/${game.slug}.webp` : `/icons/${game.slug}.webp`)} data-icon={url(`/icons/${game.slug}.webp`)} data-icon-big={url(`/icons/big/${game.slug}.webp`)} alt="" width="256" height="256" loading={isBig ? 'eager' : 'lazy'} decoding="async" />
     {isNew && <span class="tile__badge">New</span>}
   </span>
   <span class="tile__name">{game.name}</span>

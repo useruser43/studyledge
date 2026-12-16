@@ -6,6 +6,7 @@
 // ads load (they would pollute the Adsterra stats).
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const [B] = process.argv.slice(2);
 const ROOM = fs.readFileSync(new URL('../../src/data/room.ts', import.meta.url), 'utf8').match(/room = '([0-9a-f]+)'/)[1];
@@ -23,6 +24,15 @@ async function visitor(width = 1366) {
   page.on('request', (r) => (r.url().startsWith(B) || r.url().startsWith(B.replace('http', 'ws')) ? r.continue() : r.abort()));
   page.on('pageerror', (e) => errors.push(String(e.message || e)));
   return page;
+}
+// Another tab for the same visitor (same browser storage).
+async function tabOf(page) {
+  const t = await page.browserContext().newPage();
+  await t.setViewport({ width: 1366, height: 800 });
+  await t.setRequestInterception(true);
+  t.on('request', (r) => (r.url().startsWith(B) || r.url().startsWith(B.replace('http', 'ws')) ? r.continue() : r.abort()));
+  t.on('pageerror', (e) => errors.push(String(e.message || e)));
+  return t;
 }
 const vis = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); return !!el && !el.closest('[hidden]') && el.getClientRects().length > 0; }, sel);
 const text = (page, sel) => page.evaluate((s) => document.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim() ?? null, sel);
@@ -172,6 +182,43 @@ ok('history-after-move', (await logText(a)).some((l) => l === 'Ana gg'), JSON.st
 await wait(500);
 ok('b-sees-a-moved', /Drift Boss/.test(await text(b, '[data-f-people]')), await text(b, '[data-f-people]'));
 
+// Bug 2026-12-15: opening another title while the old page's connection is
+// still open booted you ("someone already has that name"). A second tab keeps
+// the old connection open for sure: it must take over, not be refused.
+const a2 = await tabOf(a);
+await a2.goto(`${B}/${ROOM}/slope/`, { waitUntil: 'load' });
+await wait(2500);
+await a2.click('.friends-btn');
+ok('second-page-still-in-room', (await vis(a2, '[data-f-room]')) && (await text(a2, '[data-f-codeval]')) === code, await text(a2, '[data-f-status]'));
+ok('second-page-not-booted', !/already has that name/i.test((await text(a2, '[data-f-status]')) + (await text(a, '[data-f-status]'))));
+ok('first-page-told-moved', /other tab/i.test(await text(a, '[data-f-note]')), await text(a, '[data-f-note]'));
+await wait(500);
+const bPeople = await text(b, '[data-f-people]');
+ok('sam-listed-once', (bPeople.match(/Sam/g) ?? []).length === 1 && /Sam · here/.test(bPeople), bPeople);
+await a2.close();
+await a.bringToFront();
+await a.click('[data-f-note]');
+await wait(1500);
+ok('first-page-takes-back', (await vis(a, '[data-f-room]')) && !(await text(a, '[data-f-note]')), await text(a, '[data-f-note]'));
+
+// Bug 2026-12-15: the panel showed under the side ads. Put an ad-sized box
+// with the highest possible z-index right where the panel is: the panel
+// (browser top layer) must still be what's on top.
+await a.evaluate(() => {
+  const r = document.querySelector('[data-friends]').getBoundingClientRect();
+  const ad = document.createElement('aside');
+  ad.className = 'ad-rail ad-rail--right is-shown fake-ad';
+  Object.assign(ad.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: '300px', height: '600px', background: 'red', zIndex: '2147483647', opacity: '1' });
+  document.body.append(ad);
+});
+const onTop = await a.evaluate(() => {
+  const r = document.querySelector('[data-friends]').getBoundingClientRect();
+  return [[r.left + 30, r.top + 30], [r.left + r.width / 2, r.top + r.height / 2], [r.right - 20, r.bottom - 20]].every(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-friends]'));
+});
+ok('panel-over-ads', onTop);
+ok('panel-top-layer', await a.evaluate(() => { try { return document.querySelector('[data-friends]').matches(':popover-open'); } catch { return 'no popover support'; } }));
+await a.evaluate(() => document.querySelector('.fake-ad').remove());
+
 // The shelf has the button too; someone there shows as "on the shelf".
 const c = await visitor();
 await c.goto(`${B}/${ROOM}/`, { waitUntil: 'load' });
@@ -193,6 +240,32 @@ await wait(800);
 ok('left', !(await vis(a, '[data-f-room]')) && (await a.evaluate(() => localStorage.getItem('sl-room'))) === null);
 await wait(500);
 ok('b-sees-a-left', !/Sam/.test(await text(b, '[data-f-people]')), await text(b, '[data-f-people]'));
+
+// Bug 2026-12-15: some titles size themselves once and sat in a corner in
+// fullscreen. Stand-in titles with the real helper (SHIM in the clean script):
+// a fixed-size one must be zoomed to fill the screen, one that follows the
+// new size must be left alone.
+const SHIM = execFileSync('python3', ['-c', "import importlib.util as u;s=u.spec_from_file_location('c','scripts/clean-html-title.py');m=u.module_from_spec(s);s.loader.exec_module(m);print(m.SHIM)"], { encoding: 'utf8' }).trim();
+for (const [kind, body] of [
+  ['fixed', '<canvas width="400" height="225" style="width:400px;height:225px;display:block"></canvas>'],
+  ['follows', '<canvas style="width:100vw;height:100vh;display:block"></canvas>'],
+]) {
+  const f = await visitor();
+  await f.goto(`${B}/${ROOM}/slope/`, { waitUntil: 'load' });
+  await f.evaluate((html) => { const fr = document.querySelector('[data-frame]'); fr.removeAttribute('src'); fr.srcdoc = '<!doctype html><html><head>' + html; }, SHIM + '</head><body style="margin:0">' + body);
+  await wait(1000);
+  await f.click('[data-fullscreen]');
+  await wait(2000);
+  const fs = await f.evaluate(() => !!document.fullscreenElement);
+  if (!fs) { console.log(`SKIP fullscreen-${kind} (this browser refused fullscreen)`); await f.browserContext().close(); continue; }
+  const st = await f.evaluate(() => { const fr = document.querySelector('[data-frame]'); const r = fr.getBoundingClientRect(); return { t: fr.style.transform, w: Math.round(r.width), h: Math.round(r.height), sw: innerWidth, sh: innerHeight }; });
+  if (kind === 'fixed') ok('fullscreen-fixed-zoomed', /^scale\(/.test(st.t) && (st.w >= st.sw - 2 || st.h >= st.sh - 2), JSON.stringify(st));
+  else ok('fullscreen-follows-untouched', st.t === '' && st.w === st.sw, JSON.stringify(st));
+  await f.evaluate(() => document.exitFullscreen());
+  await wait(600);
+  ok(`fullscreen-${kind}-exit-restores`, await f.evaluate(() => document.querySelector('[data-frame]').style.transform === ''));
+  await f.browserContext().close();
+}
 
 // Phone width: panel spans the bottom.
 const p = await visitor(390);

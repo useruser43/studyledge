@@ -77,6 +77,7 @@ const rows: Row[] = [
   ['moto-x3m-winter', 'Moto X3M Winter', 'Racing', 'Bike stunts across snowy, icy tracks.'],
   ['ovo', 'OvO', 'Platformer', 'Fast parkour platforming with slides, dives and wall jumps.'],
   ['pizza-tower', 'Pizza Tower', 'Platformer', 'Dash and smash through a tower full of pizza at top speed.'],
+  ['pulsegrid', 'PULSEGRID', 'Arcade', 'Hit the notes as they cross the line, in time with music made live in your browser. Four tracks, three levels each. Open source, by CTBot000.'],
   ['retro-bowl', 'Retro Bowl', 'Sports', 'Coach your own retro football team, on and off the field.'],
   ['retro-bowl-college', 'Retro Bowl College', 'Sports', 'Run a college football team in retro style.'],
   ['rooftop-snipers', 'Rooftop Snipers', 'Action', 'Two-button rooftop shootouts, solo or with a friend.'],

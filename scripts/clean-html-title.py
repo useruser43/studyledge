@@ -10,7 +10,8 @@ doesn't apply: it puts the same tracker-blocking CSP into index.html as a <meta>
 In every .html file in the folder it removes <script> tags that load or set up
 Google Analytics/Tag Manager, AdSense, OneSignal push, arc.io, AdinPlay, Baidu
 and similar, plus leftover mirror-site scripts (/js/main.js, /js/all.js, /cloak.js), and
-sets the page <title> to <Name>. Then check the title in a browser: anything
+sets the page <title> to <Name>. It also adds our small helper (SHIM below, first thing in
+<head>; see add_shim). Then check the title in a browser: anything
 it still loads from another host shows up in the Network tab.
 """
 import html, pathlib, re, sys
@@ -54,6 +55,44 @@ def clean(folder: pathlib.Path, name: str) -> int:
     return removed
 
 
+# Our helper, first in every title's <head> (added 2026-12-15 for lag and fullscreen bugs):
+#  1. Lag: on slower devices (4 cores or less, or 4 GB or less; most school
+#     Chromebooks) with a sharp screen, titles are told the screen is normal
+#     resolution, so Unity/Construct/Godot draw 1.5-4x fewer pixels.
+#  2. Fullscreen: after the frame changes size, it checks whether the title's
+#     drawing area followed. If not (the title only sizes itself once, at load),
+#     it tells the title page, which then zooms the whole frame to fill the
+#     screen instead (see "Fullscreen" in src/pages/[room]/[slug].astro).
+# Bump SHIM_VERSION when changing it: add_shim replaces older versions.
+SHIM_VERSION = '1'
+SHIM = (
+    f'<script data-sl-shim="{SHIM_VERSION}">(function(){{'
+    'try{var n=navigator,low=(n.hardwareConcurrency||8)<=4||(n.deviceMemory||8)<=4;'
+    'if(low&&window.devicePixelRatio>1)Object.defineProperty(window,"devicePixelRatio",{get:function(){return 1},configurable:true})}catch(e){}'
+    'var t;addEventListener("resize",function(){clearTimeout(t);t=setTimeout(function(){'
+    'var b=null,a=0;[].forEach.call(document.querySelectorAll("canvas"),function(c){var r=c.getBoundingClientRect(),s=r.width*r.height;if(s>a){a=s;b=r}});'
+    'if(!b||a<20000)return;'
+    'var ok=b.width>=innerWidth*0.9||b.height>=innerHeight*0.9;'
+    'try{parent.postMessage({slFit:ok?"ok":"scale",w:innerWidth,h:innerHeight},"*")}catch(e){}'
+    '},700)})})();</script>'
+)
+SHIM_RE = re.compile(r'<script data-sl-shim="[^"]*">.*?</script>', re.S)
+
+
+def add_shim(folder: pathlib.Path) -> bool:
+    """Put SHIM first in index.html's <head> (or replace an older one). True if changed."""
+    f = folder / 'index.html'
+    t = f.read_text(errors='surrogateescape')
+    if SHIM in t:
+        return False
+    t = SHIM_RE.sub('', t)
+    t, n = re.subn(r'(<head[^>]*>)', lambda m: m.group(1) + SHIM, t, count=1, flags=re.I)
+    if not n:
+        t = SHIM + t
+    f.write_text(t, errors='surrogateescape')
+    return True
+
+
 def storage_csp() -> str:
     """The /apps/* CSP from public/_headers, minus what a <meta> tag can't carry."""
     headers = (pathlib.Path(__file__).resolve().parent.parent / 'public' / '_headers').read_text()
@@ -81,6 +120,8 @@ if __name__ == '__main__':
     if not (folder / 'index.html').exists():
         sys.exit(f'{folder} has no index.html')
     print(f'removed {clean(folder, name)} tracker/ad tags')
+    if add_shim(folder):
+        print('added the StudyLedge helper (lag + fullscreen)')
     if storage:
         add_meta_csp(folder)
         sys.exit(0)

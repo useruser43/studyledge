@@ -29,6 +29,7 @@ curl -s -H "Authorization: Bearer $ADMIN_KEY" "$API_BASE/api/x" > /tmp/stats.jso
 - `reports[]`: `{slug, reporters, recentReporters, notes[], first, last}`
 - `broken[]`: titles with 3 or more distinct reporters in the last 14 days
 - `unopened30[]`
+- `chatReports[]`: open friend room reports, one per room: `{code, reporters[], first, last, lines[]}`; `roomsWeek`: rooms made this week
 
 If the call fails, skip to step 5 and report the error.
 
@@ -74,6 +75,7 @@ Use `"dismissed"` only when the reports are clearly not about a broken title (sp
 
 ## 5. The briefing (always)
 Plain text, short, in this order:
+0. **Friend room reports (only if any):** first, before anything else: how many, each room's code and the reported lines quoted as plain text. Never close a room or act on a report yourself; the owner decides (`POST /api/x/resolve {c, action: closed | dismissed}`).
 1. **This week:** total opens this week vs last week (± %), all-time total.
 2. **Top 10 this week:** name and opens (from `bySlug`, sorted by `week`).
 3. **Fixed:** each title, what was wrong, what changed, the commit link (`https://github.com/useruser43/studyshelf/commit/<sha>`).

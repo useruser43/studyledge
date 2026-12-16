@@ -16,7 +16,7 @@ import { url } from '../lib/url';
 interface Props { slug?: string; place?: string; append?: boolean }
 const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.props;
 ---
-<aside class="friends" data-friends hidden aria-label="Friend room">
+<aside class="friends" data-friends hidden popover="manual" aria-label="Friend room">
   <header class="friends__head" title="Drag to move · double-click to reset">
     <strong data-f-title>Friends</strong>
     <button class="friends__x" type="button" data-f-close aria-label="Close panel">×</button>
@@ -66,6 +66,15 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
     if (!panel || !actions || !('WebSocket' in window)) return;
     const KEY = 'sl-room';
     const NAME = 'sl-room-name';
+    // A private random key for this browser, so the room knows a new page is
+    // still you (and not someone else using your name). Never shown to anyone.
+    const deviceKey = (() => {
+      try {
+        let k = localStorage.getItem('sl-room-key');
+        if (!k || !/^[A-Za-z0-9_-]{16,64}$/.test(k)) { k = crypto.randomUUID().replace(/-/g, ''); localStorage.setItem('sl-room-key', k); }
+        return k;
+      } catch { return ''; }
+    })();
     const load = () => { try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); return r && r.expires > Date.now() ? r : null; } catch { return null; } };
     const save = (r) => { try { r ? localStorage.setItem(KEY, JSON.stringify(r)) : localStorage.removeItem(KEY); } catch {} };
     const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -83,8 +92,12 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       append ? actions.append(btn) : actions.prepend(btn);
       const unread = btn.querySelector('[data-f-unread]');
       let unseen = 0;
+      // The panel goes in the browser's top layer (popover), above everything
+      // on the page, ads included, whatever their z-index. Older browsers
+      // fall back to the z-index in the style below.
       const open = (on) => {
         panel.hidden = !on;
+        try { if (panel.showPopover) on ? panel.showPopover() : panel.hidePopover(); } catch {}
         btn.setAttribute('aria-expanded', String(on));
         if (on) { place(); unseen = 0; unread.hidden = true; ($('[data-f-room]').hidden ? $('[data-f-name]') : $('[data-f-msg]')).focus(); }
       };
@@ -189,7 +202,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       try { nameIn.value = localStorage.getItem(NAME) || ''; } catch {}
       codeIn.addEventListener('input', () => { codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z]/g, ''); });
 
-      let ws = null, current = null, me = null, retry = 0, timer = 0, pinger = 0;
+      let ws = null, current = null, me = null, retry = 0, timer = 0, pinger = 0, moved = false;
       const log = $('[data-f-log]');
       const note = $('[data-f-note]');
       const people = $('[data-f-people]');
@@ -253,7 +266,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
         show(true);
         $('[data-f-codeval]').textContent = r.code;
         const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-        const sock = new WebSocket(proto + location.host + '/api/c/ws?c=' + r.code + '&n=' + encodeURIComponent(r.name) + '&s=' + encodeURIComponent(slug));
+        const sock = new WebSocket(proto + location.host + '/api/c/ws?c=' + r.code + '&n=' + encodeURIComponent(r.name) + '&s=' + encodeURIComponent(slug) + (deviceKey ? '&k=' + deviceKey : ''));
         ws = sock;
         sock.onmessage = (e) => {
           let d; try { d = JSON.parse(e.data); } catch { return; }
@@ -276,6 +289,8 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
           clearInterval(pinger);
           if (ws !== sock) return; // we left on purpose
           ws = null;
+          // You opened the room on another page or tab: that one has it now.
+          if (e.code === 4005) { moved = true; note.textContent = 'Chat moved to your other tab. Click here to bring it back.'; return; }
           const why = { 4000: 'That room has ended.', 4001: 'That room is full (8 people).', 4002: 'Someone in that room already has that name.', 4003: 'That room was closed.' }[e.code];
           if (why) { leave(why); open(true); return; }
           // Dropped: check the room still exists, then try again (up to ~30s apart).
@@ -334,6 +349,15 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       // Keys typed in the panel belong to the panel, not the title underneath.
       panel.addEventListener('keydown', (e) => e.stopPropagation());
 
+      // Coming back to this page with the browser's Back button: pick the room up again.
+      addEventListener('pageshow', (e) => { if (e.persisted && current && !ws) { const r = load(); r ? connect(r) : leave(''); } });
+      // Leaving the page: let go of the room straight away so the next page can take it.
+      // Switching back to a tab whose chat moved away: bring it back here.
+      const reclaim = () => { if (moved && current && !ws && document.visibilityState === 'visible') { moved = false; const r = load(); r ? connect(r) : leave(''); } };
+      document.addEventListener('visibilitychange', reclaim);
+      note.addEventListener('click', reclaim);
+      addEventListener('pagehide', () => { if (ws) { const w = ws; ws = null; try { w.close(1000); } catch {} } });
+
       const saved = load();
       if (saved) connect(saved);
       else save(null);
@@ -342,7 +366,10 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
 </script>
 
 <style is:global>
-  .friends { position: fixed; right: 12px; bottom: 12px; z-index: 60; display: flex; flex-direction: column; width: 320px; max-height: min(520px, calc(100vh - 90px)); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); font-size: 13px; }
+  /* Always on top of everything, ads included: top layer (popover) where the
+     browser has it, else a z-index near the browser maximum. inset/margin/
+     padding/overflow undo the browser's own popover styles. */
+  .friends { position: fixed; inset: auto; margin: 0; padding: 0; overflow: visible; right: 12px; bottom: 12px; z-index: 2147483000; display: flex; flex-direction: column; width: 320px; max-height: min(520px, calc(100vh - 90px)); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); font-size: 13px; }
   .friends[hidden] { display: none; }
   .friends__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line); font-family: var(--font-display); }
   .friends__head { cursor: grab; touch-action: none; user-select: none; }

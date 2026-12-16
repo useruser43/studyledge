@@ -36,10 +36,15 @@ const usedCategories = categories.filter((c) => counts.has(c));
 const AD_AFTER = 45;
 const NATIVE_AFTER = 90;
 
-// Top this week, before the stats arrive (or when there's little data): the
-// shelf's own order. The script below swaps in this week's most-opened titles.
-const TOP_N = 12;
-const topFallback = sorted.slice(0, TOP_N);
+// Big tiles (2026-12-15, replaced the "Top this week" row): 6 tiles twice the
+// size, zig-zagging down the left and right edges of the grid, for this week's
+// most-opened titles. The page is built with favorites in those places (so
+// nothing jumps); the script below moves them to the live top 6 (10+ opens
+// this week each), keeping favorites where there aren't enough.
+const BIG = 6;
+const BIG_MIN_OPENS = 10;
+const bigFallback = favorites.filter((slug) => games.some((g) => g.slug === slug));
+const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
 ---
 <Layout noindex look="dark">
   <div class="finder" data-finder>
@@ -84,13 +89,6 @@ const topFallback = sorted.slice(0, TOP_N);
     </a>
   </section>
 
-  <section class="row" aria-labelledby="top-row-title">
-    <h2 class="row__title" id="top-row-title">Top this week</h2>
-    <div class="row__track" data-toprow>
-      {topFallback.map((game) => <GameCard game={game} />)}
-    </div>
-  </section>
-
   <section class="row row--small" aria-labelledby="yours-row-title" data-yours-wrap hidden>
     <h2 class="row__title" id="yours-row-title">Yours</h2>
     <div class="row__track" data-yours></div>
@@ -103,7 +101,7 @@ const topFallback = sorted.slice(0, TOP_N);
       <>
         {i === AD_AFTER && <AdBanner class="ad-banner--grid" />}
         {i === NATIVE_AFTER && <NativeAd class="native-ad--grid" />}
-        <GameCard game={game} />
+        <GameCard game={game} big={bigAt.get(game.slug)} />
       </>
     ))}
   </div>
@@ -224,8 +222,8 @@ const topFallback = sorted.slice(0, TOP_N);
   })();
 </script>
 
-<script is:inline define:vars={{ topN: TOP_N }}>
-  // Today's pick, Trending now, Top this week and Yours. Cards are copies of
+<script is:inline define:vars={{ BIG, BIG_MIN_OPENS, bigFallback }}>
+  // Today's pick, Trending now, the big tiles and Yours. Cards are copies of
   // the shelf's own cards. The pick comes from /api/t (Rising pick when a title
   // jumped yesterday, otherwise the Daily pick rotation); if the server can't
   // be reached it falls back to the rotation here. Trending and the live Top
@@ -305,9 +303,53 @@ const topFallback = sorted.slice(0, TOP_N);
     else setTimeout(() => { if (!daily) showDaily(); }, 2500);
     if (SL) refreshSaved();
 
-    // Trending now / Popular this week, and the live Top list.
+    // Big tiles: tile k sits on the left edge (even k) or right edge (odd k),
+    // starting at grid row 1 + k * step. step is 5 (2 rows of big tile, 3 of
+    // small), less on wide screens where the shelf has fewer rows, so the
+    // last big tile never lands past the end of the shelf.
+    const gridEl = document.querySelector('[data-grid]');
+    let bigKey = '';
+    function bigRows() {
+      const cols = getComputedStyle(gridEl).gridTemplateColumns.split(' ').length || 1;
+      const rows = Math.ceil((grid.size + BIG * 3) / cols);
+      const step = Math.max(3, Math.min(5, Math.floor((rows - 2) / (BIG - 1))));
+      gridEl.querySelectorAll('.tile--big').forEach((t) => t.style.setProperty('--big-row', String(1 + Number(t.dataset.big) * step)));
+    }
+    // picks: [[slug, opens or null]] in order; opens null = a favorite, no badge.
+    function setBig(picks) {
+      const key = JSON.stringify(picks);
+      if (key === bigKey) return;
+      bigKey = key;
+      gridEl.querySelectorAll('.tile--big').forEach((t) => {
+        t.classList.remove('tile--big', 'tile--right');
+        delete t.dataset.big;
+        t.style.removeProperty('--big-row');
+        const img = t.querySelector('.tile__img');
+        img.src = img.dataset.icon;
+        t.querySelector('.tile__rank')?.remove();
+      });
+      picks.forEach(([slug, opens], k) => {
+        const t = grid.get(slug);
+        if (!t) return;
+        t.classList.add('tile--big');
+        t.classList.toggle('tile--right', k % 2 === 1);
+        t.dataset.big = String(k);
+        const img = t.querySelector('.tile__img');
+        img.src = img.dataset.iconBig;
+        if (opens) {
+          const r = document.createElement('span');
+          r.className = 'tile__rank';
+          r.textContent = '#' + (k + 1) + ' this week · ' + opens.toLocaleString() + ' opens';
+          t.appendChild(r);
+        }
+      });
+      bigRows();
+    }
+    bigRows();
+    addEventListener('resize', bigRows);
+
+    // Trending now / Popular this week, and the big tiles.
     const trendEl = document.querySelector('[data-trend]');
-    const fallbackTop = [...document.querySelectorAll('[data-toprow] .tile')].map((c) => c.dataset.slug);
     async function live() {
       let data;
       try {
@@ -331,9 +373,10 @@ const topFallback = sorted.slice(0, TOP_N);
       } else trendEl.hidden = true;
       band.classList.toggle('is-single', !shown);
 
-      const top = [...new Set([...(data.week || []).map(([s]) => s).filter((s) => grid.has(s)), ...fallbackTop])].slice(0, topN);
-      fill(document.querySelector('[data-toprow]'), top);
-      if (SL) stars(document.querySelector('[data-toprow]'));
+      const tops = (data.week || []).filter(([s, n]) => grid.has(s) && n >= BIG_MIN_OPENS).slice(0, BIG);
+      const used = new Set(tops.map(([s]) => s));
+      const fill6 = bigFallback.filter((s) => !used.has(s) && grid.has(s)).slice(0, BIG - tops.length).map((s) => [s, null]);
+      setBig([...tops, ...fill6]);
 
       // "Trending now" pill: same rule as the card (3+ people in the last 4 hours).
       const hot = new Set((data.now || []).filter(([, n]) => n >= 3).map(([s]) => s));

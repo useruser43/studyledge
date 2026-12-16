@@ -419,6 +419,10 @@ async function handle(req: Request, env: Env): Promise<Response> {
       headers.set('X-Room-Expires', String(room.expires));
       headers.set('X-Name', name.text);
       headers.set('X-Slug', slug);
+      // This browser's private key: the same name with the same key is the same
+      // person on a new page, so they take over their old connection.
+      const key = url.searchParams.get('k') ?? '';
+      if (/^[A-Za-z0-9_-]{16,64}$/.test(key)) headers.set('X-Key', key); else headers.delete('X-Key');
       return env.CHAT.get(env.CHAT.idFromName(code)).fetch(new Request(req.url, { headers }));
     }
     case 'POST /api/q': {

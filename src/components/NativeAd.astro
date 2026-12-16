@@ -42,6 +42,12 @@ const dev = import.meta.env.DEV;
       slot.classList.remove('ad-slot--waiting');
       frame.style.height = Math.max(0, Math.min(600, Math.round(e.data.slAdHeight))) + 'px';
     });
-    slot.querySelector('.native-ad__host').prepend(frame);
+    // Load only once the visitor scrolls near it (see AdBanner).
+    const io = new IntersectionObserver((seen) => {
+      if (!seen.some((x) => x.isIntersecting)) return;
+      io.disconnect();
+      slot.querySelector('.native-ad__host').prepend(frame);
+    }, { rootMargin: '400px 0px' });
+    io.observe(slot);
   })();
 </script>

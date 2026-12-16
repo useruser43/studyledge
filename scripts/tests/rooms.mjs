@@ -18,8 +18,8 @@ const admin = (path, init = {}) => fetch(B + path, { ...init, headers: { Authori
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A room member: collects every message; next(type) waits for one of that type.
-function join(code, name, slug = SLUG, ip = '10.1.1.' + (n++ % 250)) {
-  const ws = new WebSocket(`${B.replace('http', 'ws')}/api/c/ws?c=${code}&n=${encodeURIComponent(name)}&s=${slug}`, { headers: { Origin: ORIGIN, 'CF-Connecting-IP': ip } });
+function join(code, name, slug = SLUG, ip = '10.1.1.' + (n++ % 250), key = '') {
+  const ws = new WebSocket(`${B.replace('http', 'ws')}/api/c/ws?c=${code}&n=${encodeURIComponent(name)}&s=${slug}${key ? '&k=' + key : ''}`, { headers: { Origin: ORIGIN, 'CF-Connecting-IP': ip } });
   const got = [];
   const waiters = [];
   ws.onmessage = (e) => { const d = JSON.parse(e.data); got.push(d); waiters.splice(0).forEach((w) => w()); };
@@ -121,6 +121,31 @@ ok('ws-history', lh && lh.history.some((l) => l.from === 'Sam' && l.m.startsWith
 const extra = [];
 for (const nm of ['Bea', 'Cy', 'Dee', 'Eli', 'Fay']) { const w = join(code, nm); await w.next('hello'); extra.push(w); }
 ok('ws-full', (await join(code, 'Gus').closed) === 4001);
+
+// Same person opening another page (same browser key) takes over their old
+// connection, even in a full room; another browser, or none, can't (2026-12-15).
+{
+  const K = 'k'.repeat(24);
+  extra.pop().close();
+  await wait(300);
+  const z1 = join(code, 'Zed', SLUG, undefined, K);
+  ok('ws-key-hello', !!(await z1.next('hello')));
+  ok('ws-key-full-again', (await join(code, 'Gus').closed) === 4001);
+  const z2 = join(code, 'zed', '', undefined, K);
+  const h2 = await z2.next('hello');
+  ok('ws-key-takeover', !!h2 && (await z1.closed) === 4005, JSON.stringify(h2?.members));
+  ok('ws-key-one-zed', h2 && h2.members.filter((m) => m.name.toLowerCase() === 'zed').length === 1 && !JSON.stringify(h2).includes(K), JSON.stringify(h2?.members));
+  extra.pop().close();
+  await wait(300);
+  ok('ws-key-other-browser', (await join(code, 'Zed', SLUG, undefined, 'x'.repeat(24)).closed) === 4002);
+  ok('ws-key-none', (await join(code, 'Zed').closed) === 4002);
+  for (const m of ['my discord', 'my snap', 'add me on insta']) { z2.say(m + ' now'); await z2.next('blocked'); await wait(1100); }
+  const z3 = join(code, 'Zed', SLUG, undefined, K);
+  await z3.next('hello');
+  z3.say('hello there');
+  ok('ws-key-mute-carries', /slow down/i.test((await z3.next('blocked'))?.why ?? ''));
+  ok('ws-key-takeover-again', (await z2.closed) === 4005);
+}
 
 // --- report and owner close ---
 ana.send('{"t":"report"}');

@@ -73,9 +73,25 @@ for (const f of walk(path.join(root, 'public'))) {
   if (fs.statSync(f).size > MAX) problems.push(`too big (>25 MiB): ${path.relative(root, f)}`);
 }
 
+// 5. Every HTML5 title in R2 storage has our helper (lag + fullscreen fix,
+// 2026-12-15; added by scripts/clean-html-title.py). Checked against the local
+// copy in ~/Documents/studyledge-files, which is what gets uploaded.
+{
+  const files = path.join(process.env.HOME ?? '', 'Documents/studyledge-files/apps');
+  const stored = fs.readFileSync(path.join(root, 'src/data/storage.ts'), 'utf8').match(/'([a-z0-9-]+)'/g).map((q) => q.slice(1, -1));
+  const html = fs.readFileSync(path.join(root, 'src/data/html-titles.ts'), 'utf8');
+  if (fs.existsSync(files)) {
+    for (const slug of stored.filter((s) => html.includes(`['${s}',`))) {
+      const f = path.join(files, slug, 'index.html');
+      if (!fs.existsSync(f)) problems.push(`title files missing locally: ${slug}`);
+      else if (!fs.readFileSync(f, 'utf8').includes('data-sl-shim')) problems.push(`title without the StudyLedge helper (run scripts/clean-html-title.py): ${slug}`);
+    }
+  } else console.log('check-release: note: ~/Documents/studyledge-files not here, title helper check skipped');
+}
+
 if (problems.length) {
   console.log(`check-release: FAILED (${problems.length})`);
   for (const p of problems.slice(0, 50)) console.log(' - ' + p);
   process.exit(1);
 }
-console.log('check-release: all checks passed (build, leak, wording, icons, file sizes)');
+console.log('check-release: all checks passed (build, leak, wording, icons, file sizes, title helper)');

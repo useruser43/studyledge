@@ -1,5 +1,5 @@
 // Browser test of the Break Room features: opens count, Report broken, Daily pick,
-// streak, Trending now, Top this week, Yours (recent + saved).
+// streak, Trending now, big tiles (scripts/tests/big-tiles.mjs tests them fully), Yours (recent + saved).
 //   With the API:    npm run dev:api   (fresh state: rm -rf .wrangler/state first)
 //                    node scripts/tests/stats-ui.mjs http://localhost:8787 api
 //   Without the API: npx astro preview --port 4329
@@ -22,6 +22,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e.message || e)));
 const vis = (sel) => page.evaluate((s) => { const el = document.querySelector(s); return !!el && !el.hidden && el.offsetParent !== null; }, sel);
 const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim() ?? null, sel);
+const bigSlugs = () => page.evaluate(() => [...document.querySelectorAll('[data-grid] > .tile--big')].map((c) => c.dataset.slug));
 const rowSlugs = (sel) => page.evaluate((s) => [...document.querySelectorAll(`${s} .tile`)].map((c) => c.dataset.slug), sel);
 const shelf = async () => { await page.goto(`${B}/${ROOM}/`, { waitUntil: 'load' }); await wait(2500); };
 
@@ -30,7 +31,7 @@ await shelf();
 const daily = await page.evaluate(() => document.querySelector('[data-daily]')?.dataset.slug);
 ok('daily-shown', (await vis('[data-daily]')) && !!daily && (await text('[data-daily]')).includes('Daily pick'), String(daily));
 ok('no-top-chip', !(await page.$('[data-top]')));
-ok('top-row-12', (await rowSlugs('[data-toprow]')).length === 12, JSON.stringify(await rowSlugs('[data-toprow]')));
+ok('big-tiles-6', (await bigSlugs()).length === 6 && !(await page.$('[data-toprow]')), JSON.stringify(await bigSlugs()));
 ok('yours-hidden-fresh', !(await vis('[data-yours-wrap]')));
 ok('no-streak-fresh', !/streak/i.test(await text('[data-daily]')));
 
@@ -88,8 +89,9 @@ if (mode === 'api') {
   const live = await text('[data-trend]');
   ok('trend-live', /Trending now/.test(live) && /3 opened in the last 4 hours/.test(live) && (await page.evaluate(() => document.querySelector('[data-trend]').classList.contains('is-live'))) && (await page.evaluate(() => document.querySelector('[data-trend]').dataset.slug)) === hot, live);
   ok('trend-pill', await page.evaluate((s) => !!document.querySelector(`[data-grid] .tile[data-slug="${s}"] .tile__trend`) && document.querySelectorAll('[data-grid] .tile__trend').length === 1, hot));
-  const top = await rowSlugs('[data-toprow]');
-  ok('top-row-api', top.length === 12 && top.includes(SLUG) && new Set(top).size === 12, JSON.stringify(top));
+  // A few opens (under 10 this week) never make a title big with a rank.
+  const big = await bigSlugs();
+  ok('big-tiles-api', big.length === 6 && new Set(big).size === 6 && !(await page.$('[data-grid] .tile__rank')), JSON.stringify(big));
 } else {
   ok('static-no-trend', !(await vis('[data-trend]')));
   ok('static-no-opens', !(await page.goto(`${B}/${ROOM}/${SLUG}/`, { waitUntil: 'load' }).then(() => wait(1500)).then(() => vis('[data-opens]'))));

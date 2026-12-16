@@ -33,5 +33,7 @@ node scripts/tests/chat-filter.mjs                      # friend room word rules
 # local Worker, fresh state: rm -rf .wrangler/state && npm run dev:api  (with ADMIN_KEY_SHA256 of "testkey", see api.mjs)
 node scripts/tests/api.mjs                              # run first: expects an empty database
 node scripts/tests/rooms.mjs                            # /api/v likes, /api/c rooms, WebSocket rules, reports, owner close
-node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room (all outside requests blocked)
+node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room, second tab takes over, panel over ads, fullscreen zoom (all outside requests blocked)
+node scripts/tests/big-tiles.mjs http://localhost:8787  # shelf big tiles (fresh database; seeds its own opens)
+node scripts/tests/fullscreen-scan.mjs [slug ...]       # every HTML5 title in ~/Documents/studyledge-files: helper present, follows fullscreen (ok) or gets zoomed (scale)
 ```

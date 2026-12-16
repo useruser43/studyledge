@@ -190,6 +190,9 @@ button { cursor: pointer; }
   filter: invert(1) hue-rotate(180deg);
 }
 :root[data-theme="light"] :is(iframe, .viewer-frame):fullscreen { filter: none; }
+/* Title pages stay dark in light mode: the flip filters the whole page on every
+   frame the title draws, twice for the title itself, which lags Chromebooks. */
+:root[data-theme="light"]:has(.viewer-frame), :root[data-theme="light"]:has(.viewer-frame) :is(img, iframe, video, .tile__emoji, .viewer-info__art > span) { filter: none; }
 
 /* ---------- Responsive ---------- */
 @media (min-width: 1600px) {
@@ -469,6 +472,24 @@ button { cursor: pointer; }
 [data-look="dark"] .tile__badge { top: 8px; left: 8px; padding: 3px 7px; color: #10161f; background: #f5f7fa; border-radius: 999px; font-size: 10px; font-weight: 700; }
 .tile__trend { position: absolute; top: 8px; right: 8px; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 3px 7px; color: #ffd2c4; background: rgba(12, 14, 20, 0.82); border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
 [data-look="dark"] .tile__star { top: auto; right: 8px; bottom: 8px; z-index: 2; }
+/* Big tiles (2026-12-15): this week's 6 most-opened titles, 2x2, zig-zagging
+   down the left and right edges (rows set by the shelf script). Back to normal
+   size while searching or filtering. Only inside the grid: copies in rows stay small. */
+[data-look="dark"] .tile-grid > .tile--big { grid-column: 1 / span 2; grid-row: var(--big-row, auto) / span 2; }
+[data-look="dark"] .tile-grid > .tile--big.tile--right { grid-column: -3 / -1; }
+[data-look="dark"] .tile-grid > .tile--big .tile__pic { border-radius: 14%; }
+/* Name always shown on official art; made icons already carry the name. */
+[data-look="dark"] .tile-grid > .tile--big[data-art="official"] .tile__name { opacity: 1; padding: 48px 56px 16px 18px; font-size: 18px; border-radius: 0 0 14% 14% / 0 0 18% 18%; }
+[data-look="dark"] .tile-grid > .tile--big[data-art="made"] .tile__name { display: none; }
+[data-look="dark"] .tile-grid > .tile--big .tile__badge { display: none; }
+.tile__rank { display: none; }
+[data-look="dark"] .tile-grid > .tile--big .tile__rank { position: absolute; top: 12px; left: 12px; z-index: 2; display: block; padding: 5px 10px; color: #10161f; background: #ffd27a; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+[data-look="dark"] .tile-grid.is-filtering > .tile--big { grid-column: auto; grid-row: auto; }
+[data-look="dark"] .tile-grid.is-filtering > .tile--big .tile__pic { border-radius: 22%; }
+[data-look="dark"] .tile-grid.is-filtering > .tile--big .tile__name { display: block; opacity: 0; padding: 26px 40px 10px 12px; font-size: 13px; border-radius: 0 0 22% 22% / 0 0 30% 30%; }
+[data-look="dark"] .tile-grid.is-filtering > .tile--big .tile__badge { display: inline-block; }
+[data-look="dark"] .tile-grid.is-filtering > .tile--big .tile__rank { display: none; }
+[data-look="dark"] .tile-grid.is-filtering > .tile--big:hover .tile__name { opacity: 1; }
 [data-look="dark"] .row__track { padding: 4px 2px 8px; }
 [data-look="dark"] .row--small .row__track { grid-auto-columns: 104px; }
 [data-look="dark"] .row--small .tile__name { padding: 18px 30px 7px 9px; font-size: 11px; }
@@ -476,6 +497,9 @@ button { cursor: pointer; }
 [data-look="dark"] .spot__pic { width: 104px; aspect-ratio: 1; border-radius: 22%; }
 @media (max-width: 760px) {
   [data-look="dark"] { --tile: 100px; --gap: 10px; }
+  [data-look="dark"] .tile-grid > .tile--big[data-art="official"] .tile__name { padding: 32px 36px 10px 12px; font-size: 14px; }
+  [data-look="dark"] .tile-grid > .tile--big .tile__rank { top: 8px; left: 8px; padding: 3px 7px; font-size: 10px; }
+  [data-look="dark"] .tile-grid > .tile--big .tile__trend { display: none; }
   [data-look="dark"] .spot__pic { width: 84px; }
 }
 @media (prefers-reduced-motion: reduce) {

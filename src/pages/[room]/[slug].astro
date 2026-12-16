@@ -110,8 +110,6 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     const hook = () => { try { if (window.__slQuickSwitch) frame.contentWindow.addEventListener('keydown', window.__slQuickSwitch, true); } catch {} };
     frame.addEventListener('load', hook);
     hook();
-    // iPhones can't make a frame fullscreen: there the button opens the
-    // viewer on its own in a new tab instead (fills the whole screen).
     // Progress: titles save on this device by themselves. Ask the browser to
     // keep that storage even when the disk runs low, here (Flash titles) and,
     // through an invisible page, on the file address (every other title).
@@ -124,11 +122,34 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
       keep.setAttribute('sandbox', 'allow-scripts allow-same-origin');
       document.body.append(keep);
     }
+    // Fullscreen. Some titles size themselves only once, when they load, and
+    // would sit in a corner of the big screen. The helper inside every title
+    // (SHIM in scripts/clean-html-title.py) tells us when that happens; then
+    // the frame keeps its old size and is zoomed to fill the screen instead
+    // (clicks still land in the right place). iPhones can't make a frame
+    // fullscreen: there the button opens the title in a new tab instead.
     const fsBtn = document.querySelector('[data-fullscreen]');
     const enter = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+    const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+    let before = null, zoomed = false;
+    const zoom = () => {
+      zoomed = true;
+      const W = wrap.clientWidth, H = wrap.clientHeight, k = Math.min(W / before.w, H / before.h);
+      Object.assign(frame.style, { position: 'absolute', left: (W - before.w * k) / 2 + 'px', top: (H - before.h * k) / 2 + 'px', width: before.w + 'px', height: before.h + 'px', transformOrigin: '0 0', transform: 'scale(' + k + ')' });
+    };
+    const unzoom = () => { zoomed = false; for (const k of ['position', 'left', 'top', 'width', 'height', 'transformOrigin', 'transform']) frame.style[k] = ''; };
+    const fsChange = () => { if (fsEl() !== wrap) { unzoom(); before = null; } };
+    document.addEventListener('fullscreenchange', fsChange);
+    document.addEventListener('webkitfullscreenchange', fsChange);
+    addEventListener('resize', () => { if (zoomed && fsEl() === wrap) zoom(); });
+    addEventListener('message', (e) => {
+      if (e.source !== frame.contentWindow || !e.data || e.data.slFit !== 'scale') return;
+      if (!zoomed && before && fsEl() === wrap) zoom();
+    });
     fsBtn?.addEventListener('click', async () => {
       if (enter && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
-        try { await enter.call(wrap); return; } catch {}
+        before = { w: frame.clientWidth, h: frame.clientHeight };
+        try { await enter.call(wrap); return; } catch { before = null; }
       }
       window.open(frame.src, '_blank', 'noopener');
     });

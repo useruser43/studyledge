@@ -1,4 +1,6 @@
-"""Square app-style icons for the Break Room shelf (public/icons/<slug>.webp, 256x256).
+"""Square app-style icons for the Break Room shelf (public/icons/<slug>.webp, 256x256),
+plus a sharper 512x512 set for the big "most opened this week" tiles
+(public/icons/big/<slug>.webp, since 2026-12-15).
 
 Sources, in order:
   1. a hand-chosen official icon (ICON_SOURCES below, scripts/icon-art/<slug>.*)
@@ -17,6 +19,8 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'public', 'icons')
+OUT_BIG = os.path.join(OUT, 'big')
+BIG = 512
 FONT = '/usr/local/share/fonts/Inter/InterVariable.ttf'
 SIZE = 256
 R = 2  # render at 2x, then shrink, for clean edges
@@ -66,9 +70,10 @@ def font(px):
     return f
 
 
-def generated(slug, name):
+def generated(slug, name, size=SIZE):
     shot = os.path.join(ROOT, 'public', 'shots', slug + '.jpg')
-    S = SIZE * R
+    k = size / SIZE  # everything below is laid out for 256px; scale it
+    S = size * R
     if os.path.exists(shot):
         base = square(Image.open(shot).convert('RGB')).resize((S, S), Image.LANCZOS)
         base = ImageEnhance.Color(base).enhance(1.25)
@@ -85,7 +90,7 @@ def generated(slug, name):
 
     # Name: up to 3 lines, whole words only, as big as fits.
     words = name.upper().split()
-    pad = 16 * R
+    pad = int(16 * R * k)
     d = ImageDraw.Draw(base)
 
     def layout(f):
@@ -100,7 +105,7 @@ def generated(slug, name):
         lines.append(cur)
         return lines
 
-    for px in range(34 * R, 14 * R, -R):
+    for px in range(int(34 * R * k), int(14 * R * k), -R):
         f = font(px)
         lines = layout(f)
         if len(lines) <= 3 and max(d.textlength(l, font=f) for l in lines) <= S - 2 * pad:
@@ -110,13 +115,13 @@ def generated(slug, name):
     layer = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
     for i, l in enumerate(lines):
-        ld.text((pad, y + i * lh), l, font=f, fill=(0, 0, 0, 200), stroke_width=4 * R, stroke_fill=(0, 0, 0, 200))
-    layer = layer.filter(ImageFilter.GaussianBlur(3 * R))
+        ld.text((pad, y + i * lh), l, font=f, fill=(0, 0, 0, 200), stroke_width=int(4 * R * k), stroke_fill=(0, 0, 0, 200))
+    layer = layer.filter(ImageFilter.GaussianBlur(3 * R * k))
     ld = ImageDraw.Draw(layer)
     for i, l in enumerate(lines):
-        ld.text((pad, y + i * lh), l, font=f, fill=(255, 255, 255, 255), stroke_width=3 * R, stroke_fill=(10, 12, 20, 255))
+        ld.text((pad, y + i * lh), l, font=f, fill=(255, 255, 255, 255), stroke_width=int(3 * R * k), stroke_fill=(10, 12, 20, 255))
     base = Image.alpha_composite(base.convert('RGBA'), layer).convert('RGB')
-    return base.resize((SIZE, SIZE), Image.LANCZOS)
+    return base.resize((size, size), Image.LANCZOS)
 
 
 def official_source(slug):
@@ -127,7 +132,7 @@ def official_source(slug):
     return p
 
 
-def official(slug):
+def official(slug, size=SIZE):
     p = official_source(slug)
     if not p:
         return None
@@ -136,22 +141,24 @@ def official(slug):
         im = im.convert('RGBA')
         bg = Image.new('RGBA', im.size, (255, 255, 255, 255))
         im = Image.alpha_composite(bg, im)
-    return square(im.convert('RGB')).resize((SIZE, SIZE), Image.LANCZOS)
+    return square(im.convert('RGB')).resize((size, size), Image.LANCZOS)
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(OUT_BIG, exist_ok=True)
     rows = titles()
     slugs = sys.argv[1:] or sorted(rows)
     for slug in slugs:
         im = official(slug) or generated(slug, rows[slug])
         im.save(os.path.join(OUT, slug + '.webp'), 'WEBP', quality=86, method=6)
+        big = official(slug, BIG) or generated(slug, rows[slug], BIG)
+        big.save(os.path.join(OUT_BIG, slug + '.webp'), 'WEBP', quality=82, method=6)
     # Titles with real (official) icons, so the shelf can list them first.
     real = sorted(s for s in rows if official_source(s))
     with open(os.path.join(ROOT, 'src', 'data', 'official-icons.json'), 'w') as f:
         json.dump(real, f, indent=1)
         f.write('\n')
-    print(f'{len(slugs)} icons -> public/icons/')
+    print(f'{len(slugs)} icons -> public/icons/ (and 512px in public/icons/big/)')
 
 
 if __name__ == '__main__':

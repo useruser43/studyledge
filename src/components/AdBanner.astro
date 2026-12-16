@@ -32,6 +32,15 @@ const dev = import.meta.env.DEV;
       const host = slot.querySelector('.ad-slot__unit');
       host.style.width = unit.width + 'px';
       host.style.height = unit.height + 'px';
+      // Load only once the visitor scrolls near it, so ads below a title
+      // don't use the computer while the title runs (lag on Chromebooks).
+      const io = new IntersectionObserver((seen) => {
+        if (!seen.some((x) => x.isIntersecting)) return;
+        io.disconnect();
+        load();
+      }, { rootMargin: '400px 0px' });
+      io.observe(slot);
+      function load() {
       const frame = document.createElement('iframe');
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
       frame.title = 'Advertisement';
@@ -45,6 +54,7 @@ const dev = import.meta.env.DEV;
       window.addEventListener('message', (e) => {
         if (e.source === frame.contentWindow && e.origin === ads.frameOrigin && e.data && e.data.slAdShown) slot.classList.remove('ad-slot--waiting');
       });
+      }
     });
   })();
 </script>
