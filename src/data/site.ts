@@ -26,25 +26,25 @@ export const ads = {
   // visitors are in the US. Remove the entry to show ads there too.
   skipTimeZones: ['Europe/'],
   banner728: {
-    key: 'be0c5558d7aaa6cddaf782f99deafee8',
+    key: 'eac337d2713c1a530b389856cbc7c102',
     width: 728,
     height: 90,
-    src: 'https://bauval.org/22/be0c5558d7aaa6cddaf782f99deafee8',
+    src: 'https://bauval.org/22/eac337d2713c1a530b389856cbc7c102',
   },
   banner320: {
-    key: '2051b7d3b4bfd96d6d664dbb4a68ec38',
+    key: '4b95e27fd254630d4aa2e48338c948c7',
     width: 320,
     height: 50,
-    src: 'https://bauval.org/22/2051b7d3b4bfd96d6d664dbb4a68ec38',
+    src: 'https://bauval.org/22/4b95e27fd254630d4aa2e48338c948c7',
   },
   // Side bars on Break Room pages, screens 1280px+ (same unit on both sides). AdRails.astro.
   rail160: {
-    key: 'e1e073d04fcc732654839158b85324d9',
+    key: 'ec975cc95bd2c4e1f14b40a97e82c719',
     width: 160,
     height: 600,
   },
   native: {
-    src: 'https://bauval.org/21/3c343823404d9e83a87c7c149d72b8b4',
-    container: 'container-3c343823404d9e83a87c7c149d72b8b4',
+    src: 'https://bauval.org/21/e97044606f36f5ee610236a00d883942',
+    container: 'container-e97044606f36f5ee610236a00d883942',
   },
 };
