@@ -8,6 +8,7 @@ const ROOT = process.argv[2];             // folder containing studyledge/
 const ORIGIN = 'http://localhost:8088';
 const B = ORIGIN + '/studyledge';
 const problems = [];
+const inTitles = [];
 const note = (where, what) => { problems.push(`${where}: ${what}`); };
 
 const browser = await puppeteer.launch({
@@ -18,26 +19,37 @@ const browser = await puppeteer.launch({
 async function openPage(width = 1366, height = 900) {
   const page = await browser.newPage();
   await page.setViewport({ width, height });
-  page.on('console', (m) => { if (m.type() === 'error') note(page.url(), 'console error: ' + m.text().slice(0, 200)); });
-  page.on('pageerror', (e) => note(page.url(), 'JS exception: ' + String(e.message || e).slice(0, 200)));
-  page.on('requestfailed', (r) => r.failure()?.errorText === 'NS_BINDING_ABORTED' || note(page.url(), 'request failed: ' + r.url().replace(ORIGIN, '') + ' ' + (r.failure()?.errorText || '')));
-  page.on('response', (r) => { if (r.status() >= 400) note(page.url(), `HTTP ${r.status()} ${r.url().replace(ORIGIN, '')}`); });
+  // Ours = this site's pages. Errors inside titles (other people's code, on
+  // files.studyledge.com) are listed apart. There's no stats API here, so /api fails.
+  const add = (url, what) => (String(url).startsWith(ORIGIN) ? note(page.url(), what) : inTitles.push(`${page.url().replace(B, '')}: ${what}`));
+  const api = (u) => u.startsWith(ORIGIN + '/api/');
+  page.on('console', (m) => { const u = m.location()?.url || ''; if (m.type() === 'error' && !api(u) && !/\/api\//.test(m.text())) add(u, 'console error: ' + m.text().slice(0, 200)); });
+  page.on('pageerror', (e) => add((String(e.stack || '').match(/https?:\/\/[^\s)]+/) || [''])[0], 'JS exception: ' + String(e.message || e).slice(0, 200)));
+  page.on('requestfailed', (q) => q.failure()?.errorText === 'NS_BINDING_ABORTED' || api(q.url()) || add(q.url(), 'request failed: ' + q.url().replace(ORIGIN, '') + ' ' + (q.failure()?.errorText || '')));
+  page.on('response', (q) => { if (q.status() >= 400 && !api(q.url())) add(q.url(), `HTTP ${q.status()} ${q.url().replace(ORIGIN, '')}`); });
   return page;
 }
 
 // 1. Every page loads with no errors (title pages include the viewer frame + Ruffle).
 const slugs = fs.readdirSync(`${ROOT}/studyledge/${ROOM}`).filter((s) => s !== "index.html");
 const paths = ['/', `/${ROOM}/`, '/about/', '/privacy/', '/terms/', '/contact/', ...slugs.map((s) => `/${ROOM}/${s}/`)];
-const page = await openPage();
 let n = 0;
-for (const p of paths) {
-  await page.goto(B + p, { waitUntil: 'load', timeout: 60000 }).catch((e) => note(p, 'load failed ' + e.message));
-  if (p.startsWith(`/${ROOM}/`) && p !== `/${ROOM}/`) {
-    const ok = await page.$eval('iframe[data-frame]', (f) => !!f.contentDocument?.querySelector('ruffle-player, .error')).catch(() => false);
-    if (!ok) note(p, 'viewer frame did not start Ruffle');
+const queue = [...paths];
+// Four tabs at a time. Flash titles must start Ruffle; HTML5 titles must load from the files address.
+await Promise.all(Array.from({ length: 4 }, async () => {
+  const tab = await openPage();
+  for (let p; (p = queue.shift()); n++) {
+    await tab.goto(B + p, { waitUntil: 'load', timeout: 60000 }).catch((e) => note(p, 'load failed ' + e.message));
+    if (!p.startsWith(`/${ROOM}/`) || p === `/${ROOM}/`) continue;
+    const src = await tab.$eval('iframe[data-frame]', (f) => f.src).catch(() => '');
+    const ok = src.startsWith('https://files.studyledge.com/apps/')
+      ? tab.frames().some((f) => f.url().startsWith('https://files.studyledge.com/apps/'))
+      : await tab.waitForFunction(() => !!document.querySelector('iframe[data-frame]').contentDocument?.querySelector('ruffle-player'), { timeout: 20000 }).then(() => true, () => false);
+    if (!ok) note(p, 'the title did not start in its frame');
   }
-  n++;
-}
+  await tab.close();
+}));
+const page = await openPage();
 console.log(`pages loaded: ${n}`);
 
 // 2. Break Room interactions.
@@ -56,7 +68,7 @@ await page.click('.chip[data-category="Puzzle"]');
 const puzzle = await visible();
 const puzzleOnly = await page.$$eval('[data-grid] .tile', (t) => t.filter((x) => !x.hidden).every((x) => x.dataset.category === 'Puzzle'));
 await page.click('.chip[data-category=""]');
-await page.click('body'); await page.keyboard.press('/');
+await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('/');
 const slashFocus = await page.evaluate(() => document.activeElement?.matches('[data-search]'));
 const allImgsLoaded = await page.evaluate(async () => {
   const imgs = [...document.querySelectorAll('.tile__img')];
@@ -80,7 +92,7 @@ if (light !== 'light') note('theme', 'light mode not remembered');
 // 4. Viewer rejects bad input.
 for (const q of ['../../index.html', '..%2F..%2Fabout%2Findex.html', 'x.swf%22%3E%3Cscript%3Ealert(1)%3C/script%3E', 'javascript:alert(1)', '', 'nope.swf']) {
   await page.goto(`${B}/flash/index.html?swf=${q}`, { waitUntil: 'load' });
-  await new Promise((r) => setTimeout(r, 800));
+  await page.waitForFunction(() => document.querySelector('.error, ruffle-player'), { timeout: 15000 }).catch(() => {});
   const state = await page.evaluate(() => document.querySelector('.error')?.textContent || (document.querySelector('ruffle-player') ? 'ruffle' : 'other'));
   console.log('viewer', JSON.stringify(q), '->', state);
 }
@@ -100,3 +112,6 @@ for (const w of [320, 375, 390, 768, 1024, 1366, 1920]) {
 await browser.close();
 console.log(`\nproblems: ${problems.length}`);
 for (const p of [...new Set(problems)].slice(0, 60)) console.log(' -', p);
+console.log(`\ninside titles (other people's code): ${new Set(inTitles).size}`);
+for (const p of [...new Set(inTitles)].slice(0, 60)) console.log(' -', p);
+process.exit(problems.length ? 1 : 0);

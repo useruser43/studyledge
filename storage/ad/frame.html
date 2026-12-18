@@ -45,6 +45,13 @@ a{color:inherit;text-decoration:none}
     try { Object.defineProperty(document, 'cookie', { get: function () { return jar; }, set: function (v) { jar = String(v).split(';')[0] + (jar ? '; ' + jar : ''); }, configurable: true }); } catch (e2) {}
   }
 
+  // Only inside StudyLedge: another site showing this frame would run our ad
+  // units there, which Adsterra can treat as fake traffic.
+  if (window.top === window.self) return;
+  var parentOrigin = '';
+  try { parentOrigin = location.ancestorOrigins ? location.ancestorOrigins[0] : new URL(document.referrer).origin; } catch (e) {}
+  if (parentOrigin && parentOrigin !== 'https://studyledge.com' && parentOrigin !== 'https://www.studyledge.com') return;
+
   var q = new URLSearchParams(location.search);
   var kind = q.get('kind');
   var key = q.get('key') || '';

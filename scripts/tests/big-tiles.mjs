@@ -22,7 +22,7 @@ if (!(await (await fetch(`${B}/api/t`)).json()).week.length) {
   const rows = [['slope', 40], ['moto-x3m', 25], ['drift-boss', 12], ['2048', 5]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => `('${s}','t-${s}-${i}',${hour - i},'${day}')`));
   const sql = path.join(os.tmpdir(), 'big-tiles-seed.sql');
   fs.writeFileSync(sql, `INSERT INTO opens (slug, visitor, hour, day) VALUES ${rows.join(',')};`);
-  execFileSync('npx', ['wrangler', 'd1', 'execute', 'studyledge', '--local', '--file', sql], { stdio: 'ignore' });
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'studyledge', '--local', ...(process.env.PERSIST_TO ? ['--persist-to', process.env.PERSIST_TO] : []), '--file', sql], { stdio: 'ignore' });
 }
 const week = (await (await fetch(`${B}/api/t`)).json()).week;
 if (week[0]?.[0] !== 'slope' || week[0][1] !== 40) { console.log('needs a fresh local database (this week already has other opens):', JSON.stringify(week.slice(0, 4))); process.exit(1); }

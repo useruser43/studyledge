@@ -49,6 +49,8 @@ import SocialBar from '../components/SocialBar.astro';
     <meta name="twitter:card" content="summary" />
     <title>{pageTitle}</title>
     <script is:inline>
+      // http:// isn't redirected by the host, and without https the search and the stats don't work.
+      if (location.protocol === 'http:' && /^(www\.)?studyledge\.com$/.test(location.hostname)) location.replace('https:' + location.href.slice(5));
       // The light/dark switch only exists on dark-look pages.
       try { if (document.documentElement.dataset.look === 'dark' && localStorage.getItem('studyledge-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
       // Another website showing StudyLedge inside its own frame (clickjacking or

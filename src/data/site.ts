@@ -22,7 +22,8 @@ export const ads = {
   // No ads for visitors whose device clock is set to a European time zone:
   // EU/UK law would need a cookie-consent banner for them, and nearly all
   // visitors are in the US. Remove the entry to show ads there too.
-  skipTimeZones: ['Europe/'],
+  // The rest are EU/EEA places whose zones aren't named Europe/.
+  skipTimeZones: ['Europe/', 'Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores', 'Atlantic/Reykjavik', 'Asia/Nicosia', 'Asia/Famagusta'],
   banner728: {
     key: 'eac337d2713c1a530b389856cbc7c102',
     width: 728,

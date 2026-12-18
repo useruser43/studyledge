@@ -61,7 +61,7 @@ const ROOM_CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{6}$/;
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', ...extra },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', ...extra },
   });
 const fail = (status: number, error: string) => json({ ok: false, error }, status);
 const daysAgo = (n: number) => today(new Date(Date.now() - n * 86_400_000));
@@ -75,12 +75,13 @@ async function slugs(env: Env, base: string): Promise<Set<string>> {
   const html = res.ok ? await res.text() : '';
   const set = new Set<string>();
   for (const m of html.matchAll(new RegExp(`href="/${room}/([a-z0-9-]+)/"`, 'g'))) set.add(m[1]);
-  slugCache = { at: Date.now(), set };
+  if (set.size) slugCache = { at: Date.now(), set }; // a failed read isn't remembered
   return set;
 }
 
 async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; t?: unknown; q?: unknown; v?: unknown; c?: unknown; action?: unknown } | Response> {
   if (!(req.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) return fail(415, 'json only');
+  if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BODY) return fail(413, 'too large');
   const text = await req.text();
   if (text.length > MAX_BODY) return fail(413, 'too large');
   try {
@@ -136,6 +137,13 @@ async function chatReportList(db: D1Database) {
   }
   return [...g.values()];
 }
+
+// Wrong room codes per network per hour, counted the same way for joining and
+// for connecting directly, so codes can't be guessed through either.
+const codeTries = async (db: D1Database, net: string) =>
+  (await db.prepare('SELECT n FROM chat_tries WHERE net = ? AND hour = ?').bind(net, hourNumber()).first<number>('n')) ?? 0;
+const wrongCode = (db: D1Database, net: string) =>
+  db.prepare('INSERT INTO chat_tries (net, hour, n) VALUES (?, ?, 1) ON CONFLICT(net, hour) DO UPDATE SET n = n + 1').bind(net, hourNumber()).run();
 
 const siteOrigin = (req: Request, env: Env) => {
   const origin = req.headers.get('Origin') ?? '';
@@ -392,15 +400,13 @@ async function handle(req: Request, env: Env): Promise<Response> {
       }
       // Only wrong codes count toward the limit (guessing), so a busy school
       // network rejoining real rooms never runs out.
-      const hour = hourNumber();
-      const tries = (await db.prepare('SELECT n FROM chat_tries WHERE net = ? AND hour = ?').bind(net, hour).first<number>('n')) ?? 0;
-      if (tries >= ROOM_TRIES_PER_NETWORK_HOUR) return fail(429, 'too many tries');
+      if ((await codeTries(db, net)) >= ROOM_TRIES_PER_NETWORK_HOUR) return fail(429, 'too many tries');
       const code = typeof body.c === 'string' ? body.c.toUpperCase().replace(/[^A-Z]/g, '') : '';
       const room = ROOM_CODE.test(code)
         ? await db.prepare('SELECT expires FROM chat_rooms WHERE code = ? AND closed IS NULL').bind(code).first<{ expires: number }>()
         : null;
       if (!room || room.expires <= now) {
-        await db.prepare('INSERT INTO chat_tries (net, hour, n) VALUES (?, ?, 1) ON CONFLICT(net, hour) DO UPDATE SET n = n + 1').bind(net, hour).run();
+        await wrongCode(db, net);
         return fail(404, 'no room');
       }
       return json({ ok: true, code, expires: room.expires });
@@ -416,8 +422,13 @@ async function handle(req: Request, env: Env): Promise<Response> {
       if (!name.ok) return fail(400, 'name');
       if (slug && !(await slugs(env, req.url)).has(slug)) return fail(400, 'unknown title');
       await ensureSchema(db);
+      const net = await network(req, await salt(db), today());
+      if ((await codeTries(db, net)) >= ROOM_TRIES_PER_NETWORK_HOUR) return fail(429, 'too many tries');
       const room = await db.prepare('SELECT expires FROM chat_rooms WHERE code = ? AND closed IS NULL').bind(code).first<{ expires: number }>();
-      if (!room || room.expires <= Date.now()) return fail(404, 'no room');
+      if (!room || room.expires <= Date.now()) {
+        await wrongCode(db, net);
+        return fail(404, 'no room');
+      }
       const headers = new Headers(req.headers);
       headers.set('X-Room-Code', code);
       headers.set('X-Room-Expires', String(room.expires));
@@ -520,6 +531,8 @@ export default {
     // Friend rooms: drop codes a week after they ended, and old join counts.
     // (Messages themselves live in each room and are deleted when it ends.)
     await env.DB.prepare('DELETE FROM chat_rooms WHERE expires < ?').bind(Date.now() - 7 * 86_400_000).run();
+    // Handled room reports hold people's messages: drop them after 30 days (the privacy page says so).
+    await env.DB.prepare('DELETE FROM chat_reports WHERE resolved IS NOT NULL AND resolved < ?').bind(new Date(Date.now() - 30 * 86_400_000).toISOString()).run();
     await env.DB.prepare('DELETE FROM chat_tries WHERE hour < ?').bind(hourNumber() - 24).run();
   },
 } satisfies ExportedHandler<Env>;

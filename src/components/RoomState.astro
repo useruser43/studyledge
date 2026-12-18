@@ -10,7 +10,8 @@ import { dailyPool } from '../data/daily';
     const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const localDay = (d = new Date()) => d.toLocaleDateString('en-CA');
     const nyDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
-    const yesterday = () => localDay(new Date(Date.now() - 86400000));
+    // By calendar day, not 24 hours: clock-change days are 23 or 25 hours long.
+    const yesterday = () => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - 1); return localDay(d); };
 
     const SL = {
       recent: () => read('sl-recent', []),

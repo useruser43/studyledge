@@ -163,5 +163,16 @@ const x2 = await (await admin('/api/x')).json();
 ok('x-report-resolved', !x2.chatReports.some((r) => r.code === code));
 for (const w of [ana, late, ...extra]) try { w.close(); } catch {}
 
+// Guessing codes by connecting directly counts like joining does.
+{
+  const ip = '10.77.0.1';
+  const guess = () => fetch(`${B}/api/c/ws?c=BBBBBB&n=Guess&s=`, { method: 'POST' }).then((r) => r.status);
+  ok('ws-is-get-only', (await guess()) === 405);
+  for (let i = 0; i < 30; i++) await join('BBBBBB', 'Guess', '', ip).closed;
+  const r = await post('/api/c/join', { c: 'BBBBBB' }, { ip });
+  ok('ws-guesses-count', r.status === 429, String(r.status));
+  ok('other-network-unaffected', (await post('/api/c/join', { c: 'BBBBBB' }, { ip: '10.77.0.2' })).status === 404);
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -168,7 +168,7 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
     }));
     // Press "/" to jump to search.
     document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && search && document.activeElement !== search) { e.preventDefault(); search.focus(); }
+      if (e.key === '/' && search && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); search.focus(); }
     });
     // "Surprise me" picks among the titles currently shown.
     document.querySelector('[data-random]')?.addEventListener('click', () => {
@@ -191,7 +191,9 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
     const status = document.querySelector('[data-request-status]');
     if (!box) return;
     try {
-      const res = await fetch('/api/t');
+      // One request for both scripts: the next one uses this answer too.
+      window.__slTop = fetch('/api/t', { cache: 'no-cache' });
+      const res = await window.__slTop;
       if (!res.ok || !(res.headers.get('Content-Type') || '').includes('json')) return;
     } catch { return; }
     box.hidden = false;
@@ -353,7 +355,9 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
     async function live() {
       let data;
       try {
-        const res = await fetch('/api/t', { cache: 'no-cache' });
+        const first = window.__slTop;
+        window.__slTop = null;
+        const res = await (first || fetch('/api/t', { cache: 'no-cache' }));
         if (!res.ok || !(res.headers.get('Content-Type') || '').includes('json')) throw 0;
         data = await res.json();
       } catch { trendEl.hidden = true; band.classList.add('is-single'); if (!daily) showDaily(); return; }
@@ -391,6 +395,7 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
       });
     }
     live();
-    setInterval(() => { if (!document.hidden) live(); }, 60000);
+    // The server recounts every 10 minutes, so asking more often only uses up its daily request limit.
+    setInterval(() => { if (!document.hidden) live(); }, 300000);
   })();
 </script>

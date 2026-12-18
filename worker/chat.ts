@@ -109,6 +109,8 @@ export class ChatRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    // Already told to leave (room ended, closed, or opened elsewhere): nothing more counts.
+    if (ws.readyState !== WebSocket.OPEN) return;
     const me = ws.deserializeAttachment() as Person;
     if (!me || typeof raw !== 'string' || raw.length > MAX_FRAME) return;
     let msg: { t?: unknown; m?: unknown };
@@ -119,15 +121,20 @@ export class ChatRoom extends DurableObject<Env> {
 
     if (msg.t === 'report') {
       if (me.reported) { ws.send(JSON.stringify({ t: 'reported' })); return; }
-      me.reported = true;
-      ws.serializeAttachment(me);
       const history = (await this.ctx.storage.get<Line[]>('history')) ?? [];
       const code = (await this.ctx.storage.get<string>('code')) ?? '';
       try {
-        await this.env.DB?.prepare('INSERT INTO chat_reports (code, reporter, created, lines) VALUES (?, ?, ?, ?)')
+        if (!this.env.DB) throw new Error('no database');
+        await this.env.DB.prepare('INSERT INTO chat_reports (code, reporter, created, lines) VALUES (?, ?, ?, ?)')
           .bind(code, me.name, new Date(now).toISOString(), JSON.stringify(history.map((l) => ({ from: l.from, m: l.m, at: new Date(l.at).toISOString() }))))
           .run();
-      } catch {}
+      } catch (e) {
+        console.error(e);
+        ws.send(JSON.stringify({ t: 'blocked', why: "The report couldn't be sent. Try again in a moment, or leave the room." }));
+        return;
+      }
+      me.reported = true;
+      ws.serializeAttachment(me);
       ws.send(JSON.stringify({ t: 'reported' }));
       return;
     }
