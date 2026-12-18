@@ -3,7 +3,7 @@
 // small chat panel. Start a room (you get a 6-letter code) or join one with a
 // friend's code. The room follows you from title to title until you leave it
 // or it ends (24 hours), and shows which title each friend has open.
-// All rules (no numbers, links, contact info or swearing; 8 people; 24 hours)
+// All rules (no links, contact info, long numbers or strong swearing; 8 people; 24 hours)
 // are enforced by the server (worker/chat.ts, worker/chat-filter.ts). This
 // page only ever shows messages as plain text.
 // The panel stays hidden when the API isn't there (local dev, previews).
@@ -32,7 +32,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       <input class="friends__input friends__code" data-f-code maxlength="6" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code" />
       <button class="secondary-button" type="button" data-f-join>Join</button>
     </div>
-    <p class="friends__rules">No numbers, links or contact info. Rooms end after 24 hours.</p>
+    <p class="friends__rules">No links or contact info. Rooms end after 24 hours.</p>
     <p class="friends__rules" data-f-reload hidden>The page reloads once when you start or join, so save your progress first.</p>
     <p class="friends__status" data-f-status aria-live="polite"></p>
   </div>

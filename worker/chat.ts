@@ -3,7 +3,7 @@
 //
 // Rules, all enforced here, not in the page:
 //   - at most 8 people at once; names unique in the room
-//   - every name and message checked by chat-filter.ts (no numbers, links,
+//   - every name and message checked by chat-filter.ts (no links,
 //     contact info, swearing); blocked messages go back to the sender only
 //   - at most 1 message a second and 12 per 20 seconds; 3 blocked messages in
 //     a minute mutes that person for a minute
@@ -12,7 +12,7 @@
 //   - the room, its messages and everyone in it end 24 hours after it was
 //     made (alarm), or when the owner closes it
 import { DurableObject } from 'cloudflare:workers';
-import { checkMessage } from './chat-filter';
+import { checkMessage, digitCount, MAX_DIGITS_RECENT } from './chat-filter';
 import type { Env } from './db';
 
 export const ROOM_HOURS = 24;
@@ -25,7 +25,7 @@ const COLORS = ['#58a6ff', '#f5c542', '#7ee787', '#ff8a7a', '#d2a8ff', '#ffa657'
 // moved: the same person opened the room on another page or tab.
 export const CLOSE = { ended: 4000, full: 4001, nameTaken: 4002, closed: 4003, moved: 4005 } as const;
 
-interface Person { id: string; key: string; name: string; color: string; slug: string; sent: number[]; blocked: number[]; muted: number; reported: boolean }
+interface Person { id: string; key: string; name: string; color: string; slug: string; sent: number[]; blocked: number[]; muted: number; digits?: [number, number][]; reported: boolean }
 interface Line { id: string; from: string; color: string; m: string; at: number }
 
 export class ChatRoom extends DurableObject<Env> {
@@ -99,6 +99,7 @@ export class ChatRoom extends DurableObject<Env> {
       sent: before?.sent ?? [],
       blocked: before?.blocked ?? [],
       muted: before?.muted ?? 0,
+      digits: before?.digits ?? [],
       reported: before?.reported ?? false,
     };
     server.serializeAttachment(me);
@@ -146,7 +147,11 @@ export class ChatRoom extends DurableObject<Env> {
       ws.send(JSON.stringify({ t: 'blocked', why: 'Slow down a little.' }));
       return;
     }
-    const v = checkMessage(msg.m);
+    let v = checkMessage(msg.m);
+    // A phone number sent in pieces: digits from the last two minutes add up.
+    const digits = (me.digits ?? []).filter(([t]) => now - t < 120_000);
+    const more = v.ok ? digitCount(v.text) : 0;
+    if (v.ok && more && digits.reduce((n, [, d]) => n + d, more) > MAX_DIGITS_RECENT) v = { ok: false, why: 'That’s a lot of numbers. Wait a couple of minutes.' };
     if (!v.ok) {
       me.blocked = [...me.blocked.filter((t) => now - t < 60_000), now];
       if (me.blocked.length >= 3) { me.muted = now + 60_000; me.blocked = []; }
@@ -155,6 +160,7 @@ export class ChatRoom extends DurableObject<Env> {
       return;
     }
     me.sent.push(now);
+    me.digits = more ? [...digits, [now, more]] : digits;
     ws.serializeAttachment(me);
     const line: Line = { id: crypto.randomUUID().slice(0, 8), from: me.name, color: me.color, m: v.text, at: now };
     const history = [...((await this.ctx.storage.get<Line[]>('history')) ?? []), line].slice(-HISTORY);

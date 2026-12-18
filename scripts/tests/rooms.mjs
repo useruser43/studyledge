@@ -163,6 +163,25 @@ const x2 = await (await admin('/api/x')).json();
 ok('x-report-resolved', !x2.chatReports.some((r) => r.code === code));
 for (const w of [ana, late, ...extra]) try { w.close(); } catch {}
 
+// A phone number can't be sent in pieces, even across a reconnect; scores are fine.
+{
+  const { code } = await (await post('/api/c', { n: 'Dee' }, { ip: '10.78.0.1' })).json();
+  const key = 'digitkey00000000000';
+  const d = join(code, 'Dee', SLUG, '10.78.0.1', key);
+  await d.next('hello');
+  d.say('got 1250'); const first = await d.next('msg');
+  await wait(1100);
+  d.say('now 5550'); const second = await d.next('msg');
+  ok('digits-scores-ok', !!first && !!second);
+  const d2 = join(code, 'Dee', SLUG, '10.78.0.1', key);
+  await d2.next('hello');
+  await wait(1100);
+  d2.say('and 1234');
+  ok('digits-in-pieces-blocked', /numbers/i.test((await d2.next('blocked'))?.why ?? ''));
+  d2.say('ok, me too'); ok('words-still-fine', !!(await d2.next('msg')));
+  d2.close();
+}
+
 // Guessing codes by connecting directly counts like joining does.
 {
   const ip = '10.77.0.1';
