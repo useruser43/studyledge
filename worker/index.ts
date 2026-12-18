@@ -20,7 +20,7 @@
 // Only Break Room pages call these. Admin calls need "Authorization: Bearer <key>";
 // only the key's SHA-256 is stored here (ADMIN_KEY_SHA256 in wrangler.jsonc).
 import { room } from '../src/data/room';
-import { type Env, ensureSchema, salt, sha256, today, hourNumber, visitor, network } from './db';
+import { type Env, ensureSchema, shared, salt, sha256, today, hourNumber, visitor, network } from './db';
 import { dailyOrder } from '../src/data/daily-picks';
 import { checkName } from './chat-filter';
 import { ChatRoom, ROOM_HOURS } from './chat';
@@ -45,6 +45,9 @@ const MAX_REQUEST = 80;
 // at most 20 counted per network so one machine can't fake a crowd.
 const LIVE_MINUTES = 5;
 const LIVE_PER_NETWORK = 20;
+// How long shared counts are reused before recounting, in seconds (shared() in db.ts).
+const LIVE_SECONDS = 30;
+const TOP_SECONDS = 600;
 const RISE_PEOPLE_PER_NETWORK = 2;
 // Votes: at most this many people per network count toward one title's score
 // each day, so a classroom (or one machine) can't swing it alone.
@@ -274,8 +277,9 @@ async function handle(req: Request, env: Env): Promise<Response> {
         try {
           pick = await todaysPick(db, await slugs(env, req.url));
         } catch {}
-        return json({ ...(await top(db)), pick }, 200, { 'Cache-Control': 'public, max-age=60' });
-      } catch {
+        return json({ ...(await shared(env, db, 'top', TOP_SECONDS, () => top(db))), pick }, 200, { 'Cache-Control': 'public, max-age=60' });
+      } catch (e) {
+        console.error(e);
         return json({ week: [], now: [], total: {} });
       }
     }
@@ -324,11 +328,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const net = await network(req, s, day);
       const minute = Math.floor(Date.now() / 60_000);
       await db.prepare('INSERT INTO live (visitor, net, seen) VALUES (?, ?, ?) ON CONFLICT(visitor) DO UPDATE SET seen = excluded.seen, net = excluded.net').bind(who, net, minute).run();
-      const live = (await db
+      const live = await shared(env, db, 'live', LIVE_SECONDS, async () => (await db
         .prepare('SELECT COALESCE(SUM(MIN(n, ?)), 0) AS n FROM (SELECT COUNT(*) AS n FROM live WHERE seen > ? GROUP BY net)')
         .bind(LIVE_PER_NETWORK, minute - LIVE_MINUTES)
-        .first<number>('n')) ?? 0;
-      return json({ ok: true, live });
+        .first<number>('n')) ?? 0);
+      return json({ ok: true, live: Math.max(1, live) }); // at least the person asking
     }
     case 'POST /api/v': {
       if (!siteOrigin(req, env)) return fail(403, 'origin');
@@ -500,7 +504,8 @@ export default {
     if (!new URL(req.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       return await handle(req, env);
-    } catch {
+    } catch (e) {
+      console.error(e); // shows in the Worker's logs
       return fail(500, 'error');
     }
   },

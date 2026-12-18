@@ -1,7 +1,7 @@
 // API tests for the Break Room stats Worker (worker/index.ts).
 // Run against a local Worker with a fresh local database:
 //   rm -rf .wrangler/state && npm run build
-//   npx wrangler dev --local --port 8787 --var DEV:1 --var ADMIN_KEY_SHA256:$(printf testkey | sha256sum | cut -d' ' -f1) &
+//   npx wrangler dev --local --port 8787 --var DEV:1 --var SHARED:off --var ADMIN_KEY_SHA256:$(printf testkey | sha256sum | cut -d' ' -f1) &
 //   node scripts/tests/api.mjs
 const B = process.env.API_BASE ?? 'http://localhost:8787';
 const ORIGIN = 'http://localhost:8787';

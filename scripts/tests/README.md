@@ -24,13 +24,17 @@ leaving a page mid-load, not a bug.
 node scripts/tests/pick.mjs   # worker/pick.ts: rise by extra people, 3-person minimum, 7-day break, rotation fallback, New York days
 ```
 
+```bash
+node scripts/tests/shared.mjs   # shared counts are reused between visitors (fresh local Worker, without --var SHARED:off)
+```
+
 - `node scripts/inbox.mjs [file.md]`: pulls open title requests and problem reports from the live site (admin key from ~/.config/studyledge/admin-key) into a Markdown list.
 
 # Title page additions (2026-12-14): More like this, likes, friend rooms
 
 ```bash
 node scripts/tests/chat-filter.mjs                      # friend room word rules (no server needed)
-# local Worker, fresh state: rm -rf .wrangler/state && npm run dev:api  (with ADMIN_KEY_SHA256 of "testkey", see api.mjs)
+# local Worker, fresh state: rm -rf .wrangler/state && npm run dev:api  (with ADMIN_KEY_SHA256 of "testkey" and SHARED:off, see api.mjs)
 node scripts/tests/api.mjs                              # run first: expects an empty database
 node scripts/tests/rooms.mjs                            # /api/v likes, /api/c rooms, WebSocket rules, reports, owner close
 node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room, second tab takes over, panel over ads, fullscreen zoom (all outside requests blocked)

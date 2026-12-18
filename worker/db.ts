@@ -7,6 +7,8 @@ export interface Env {
   ADMIN_KEY_SHA256?: string;
   CHAT?: DurableObjectNamespace;
   DEV?: string;
+  /** Tests only: 'off' recounts shared results every time. */
+  SHARED?: string;
 }
 
 let ready: Promise<void> | null = null;
@@ -47,6 +49,32 @@ export function ensureSchema(db: D1Database): Promise<void> {
     })
     .catch((e) => { ready = null; throw e; });
   return ready;
+}
+
+/** A result everyone shares, saved in meta and recounted at most every ttl
+ *  seconds. Without this every visitor recounts thousands of rows, which used
+ *  up D1's free 5 million row reads a day and took the whole API down
+ *  (2026-12-18). One request recounts; the rest get the saved copy meanwhile. */
+export async function shared<T>(env: Env, db: D1Database, key: string, ttl: number, count: () => Promise<T>): Promise<T> {
+  if (env.SHARED === 'off') return count();
+  const now = Date.now();
+  const raw = await db.prepare('SELECT v FROM meta WHERE k = ?').bind(`shared:${key}`).first<string>('v');
+  const saved = raw ? (JSON.parse(raw) as { at: number; data: T }) : null;
+  if (saved && now - saved.at < ttl * 1000) return saved.data;
+  if (saved) {
+    // A claim expires after 30 s, in case the request holding it died.
+    const claim = await db
+      .prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(v AS INTEGER) < ?')
+      .bind(`claim:${key}`, String(now), now - Math.min(ttl, 30) * 1000)
+      .run();
+    if (claim.meta.changes === 0) return saved.data;
+  }
+  const data = await count();
+  await db
+    .prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+    .bind(`shared:${key}`, JSON.stringify({ at: now, data }))
+    .run();
+  return data;
 }
 
 // A random salt kept in the database, so visitor hashes can't be reversed by
