@@ -199,9 +199,8 @@ button { cursor: pointer; }
   :root { --tile: 200px; }
 }
 @media (max-width: 959px) {
-  /* Banner switches to 320x50 here and takes a full row. */
-  .ad-banner--grid { grid-column: 1 / -1; padding: 6px 0; }
-  .ad-slot--preview .ad-slot__unit { width: min(320px, 100%); height: 50px; }
+  /* The 728x90 banner doesn't fit here, so there is none (AdBanner.astro). */
+  .ad-banner { display: none; }
 }
 @media (max-width: 720px) {
   :root { --bar-h: 52px; --tile: 140px; --gap: 8px; }
@@ -512,7 +511,7 @@ button { cursor: pointer; }
 .ad-slot--waiting { max-height: 0; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; overflow: hidden; border-color: transparent !important; opacity: 0; }
 .ad-slot--waiting .ad-label { display: none; }
 
-/* Side bars (two 160x600) on wide screens and a sticky bottom banner on phones: AdRails.astro.
+/* Side bars (two 160x600) on wide screens and a sticky 728x90 bottom banner (960px+): AdRails.astro.
    They start see-through and take space only once their ad has drawn something. */
 .ad-rail { position: fixed; top: calc(var(--bar-h) + 18px); z-index: 15; width: 160px; height: 600px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 /* Beside the content column (which stops at 1920px), not at the far window edges. */
@@ -521,14 +520,11 @@ button { cursor: pointer; }
 .ad-rail.is-shown, .ad-sticky.is-shown { opacity: 1; pointer-events: auto; }
 .ad-rail iframe, .ad-sticky iframe { display: block; border: 0; }
 :root.has-rails .main-content { padding-left: 188px; padding-right: 188px; }
-.ad-sticky { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; padding: 4px 0 calc(4px + env(safe-area-inset-bottom)); background: #0b1018f2; border-top: 1px solid var(--line); opacity: 0; pointer-events: none; }
-:root.has-sticky body { padding-bottom: 60px; }
-/* Computers: just the 728x90 in a small centred tray, so it sits between the side bars. */
-.ad-sticky--wide { left: 50%; right: auto; transform: translateX(-50%); padding: 5px 6px; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; }
-:root.has-sticky--wide body { padding-bottom: 100px; }
+/* Just the 728x90 in a small centred tray, so it sits between the side bars. */
+.ad-sticky { position: fixed; left: 50%; bottom: 0; z-index: 30; display: flex; justify-content: center; transform: translateX(-50%); padding: 5px 6px; background: #0b1018f2; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; opacity: 0; pointer-events: none; }
+:root.has-sticky body { padding-bottom: 100px; }
 /* Keep the title player fully above the bottom banner. */
-:root.has-sticky .viewer-frame { height: min(calc(100svh - var(--bar-h) - 150px), 72vw); }
-:root.has-sticky--wide .viewer-frame { height: min(calc(100svh - var(--bar-h) - 190px), 72vw); }
+:root.has-sticky .viewer-frame { height: min(calc(100svh - var(--bar-h) - 190px), 72vw); }
 .ad-sticky__close { position: absolute; top: -13px; right: 8px; width: 26px; height: 26px; padding: 0; color: #fff; font: 600 17px/24px system-ui, sans-serif; background: #1b2638; border: 1px solid #3a4b63; border-radius: 50%; cursor: pointer; }
 
 /* Shelf: title, search, "Surprise me" and the category tabs in one bar pinned under the header. */

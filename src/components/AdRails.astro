@@ -1,12 +1,12 @@
 ---
 // Break Room only: a 160x600 side bar at each edge on wide screens (1280px+ wide,
-// 680px+ tall), plus a banner stuck to the bottom edge on every screen (728x90 on
-// computers, 320x50 on phones) with our own close button. Each ad runs in the sandboxed ad frame (ads.frame) like every
+// 680px+ tall), plus a 728x90 banner stuck to the bottom edge on screens 960px+
+// with our own close button. Each ad runs in the sandboxed ad frame (ads.frame) like every
 // other unit, so it can't cover, redirect or pop up over the page. Nothing takes
 // space until its ad has drawn something.
 import { ads } from '../data/site';
 ---
-<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, rail: ads.rail160, sticky: ads.banner320, stickyWide: ads.banner728, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
+<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, rail: ads.rail160, sticky: ads.banner728, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
   (function () {
     if (!ads.enabledHosts.includes(location.hostname)) return;
     try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
@@ -39,10 +39,10 @@ import { ads } from '../data/site';
       });
     }
 
-    // Banner stuck to the bottom edge on every screen: 728x90 on computers,
-    // 320x50 on phones. Our own x hides it for the rest of the visit. It waits
+    // 728x90 banner stuck to the bottom edge, 960px+ screens only. Our own x hides it for the rest of the visit. It waits
     // until the visitor scrolls down or 20 seconds pass (shelf page), so the
     // page doesn't open on a wall of ads.
+    if (!matchMedia('(min-width: 960px)').matches) return;
     try { if (sessionStorage.getItem('sl-sticky-closed')) return; } catch {}
     let started = false;
     const start = () => {
@@ -60,9 +60,8 @@ import { ads } from '../data/site';
     }
 
     function showSticky() {
-      const wide = matchMedia('(min-width: 960px)').matches;
       const box = document.createElement('aside');
-      box.className = 'ad-sticky' + (wide ? ' ad-sticky--wide' : '');
+      box.className = 'ad-sticky';
       box.setAttribute('aria-label', 'Advertisement');
       const close = document.createElement('button');
       close.type = 'button';
@@ -71,12 +70,12 @@ import { ads } from '../data/site';
       close.textContent = '\u00d7';
       close.addEventListener('click', () => {
         box.remove();
-        root.classList.remove('has-sticky', 'has-sticky--wide');
+        root.classList.remove('has-sticky');
         try { sessionStorage.setItem('sl-sticky-closed', '1'); } catch {}
       });
       box.appendChild(close);
       document.body.appendChild(box);
-      frameFor(wide ? ads.stickyWide : ads.sticky, box, () => root.classList.add('has-sticky', ...(wide ? ['has-sticky--wide'] : [])));
+      frameFor(ads.sticky, box, () => root.classList.add('has-sticky'));
     }
   })();
 </script>

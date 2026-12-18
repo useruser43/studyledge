@@ -1,5 +1,5 @@
 ---
-// Adsterra banner: 728x90 on desktop, 320x50 on screens under 960px.
+// Adsterra banner: 728x90, only on screens 960px and wider (nothing on phones).
 // Only loads on the hostnames in src/data/site.ts. The ad runs inside a
 // sandboxed frame: it can't cover, redirect or pop up over the page. In `npm run dev` a dashed
 // placeholder shows where it will sit, so layouts can be checked locally.
@@ -16,19 +16,20 @@ const dev = import.meta.env.DEV;
   hidden={!dev}
 >
   <p class="ad-label">Advertisement</p>
-  <div class="ad-slot__unit">{dev && <span class="ad-preview">Ad space (728×90 / 320×50)</span>}</div>
+  <div class="ad-slot__unit">{dev && <span class="ad-preview">Ad space (728×90)</span>}</div>
 </section>
 
-<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, banner320: ads.banner320, banner728: ads.banner728, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
+<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, banner728: ads.banner728, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
   (function () {
     if (!ads.enabledHosts.includes(location.hostname)) return;
     try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
+    if (!matchMedia('(min-width: 960px)').matches) return;
     document.querySelectorAll('[data-ad-banner]:not([data-ad-loaded])').forEach((slot) => {
       slot.dataset.adLoaded = '1';
       slot.hidden = false;
       // Folded shut (but still loading) until the ad draws something.
       slot.classList.add('ad-slot--waiting');
-      const unit = window.matchMedia('(max-width: 959px)').matches ? ads.banner320 : ads.banner728;
+      const unit = ads.banner728;
       const host = slot.querySelector('.ad-slot__unit');
       host.style.width = unit.width + 'px';
       host.style.height = unit.height + 'px';

@@ -31,12 +31,6 @@ export const ads = {
     height: 90,
     src: 'https://bauval.org/22/eac337d2713c1a530b389856cbc7c102',
   },
-  banner320: {
-    key: '4b95e27fd254630d4aa2e48338c948c7',
-    width: 320,
-    height: 50,
-    src: 'https://bauval.org/22/4b95e27fd254630d4aa2e48338c948c7',
-  },
   // Side bars on Break Room pages, screens 1280px+ (same unit on both sides). AdRails.astro.
   rail160: {
     key: 'ec975cc95bd2c4e1f14b40a97e82c719',
