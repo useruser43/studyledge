@@ -33,6 +33,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       <button class="secondary-button" type="button" data-f-join>Join</button>
     </div>
     <p class="friends__rules">No numbers, links or contact info. Rooms end after 24 hours.</p>
+    <p class="friends__rules" data-f-reload hidden>The page reloads once when you start or join, so save your progress first.</p>
     <p class="friends__status" data-f-status aria-live="polite"></p>
   </div>
 
@@ -261,8 +262,16 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       }
 
       function connect(r) {
-        current = r;
         save(r);
+        // The Social Bar ad runs loose on the page and could read the chat. It
+        // can't be unloaded, so reload without it (SocialBar.astro skips rooms).
+        if (window.__slSocialBar) {
+          if (!load()) { status.textContent = 'This browser can’t keep a room open. Check that site storage is allowed and the clock is right.'; return; }
+          try { sessionStorage.setItem('sl-room-open', '1'); } catch {}
+          location.reload();
+          return;
+        }
+        current = r;
         show(true);
         $('[data-f-codeval]').textContent = r.code;
         const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
@@ -361,6 +370,9 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       const saved = load();
       if (saved) connect(saved);
       else save(null);
+      // Just reloaded to enter a room: show it.
+      try { if (sessionStorage.getItem('sl-room-open') && !window.__slSocialBar) { sessionStorage.removeItem('sl-room-open'); if (saved) open(true); } } catch {}
+      if (window.__slSocialBar) $('[data-f-reload]').hidden = false;
     }
   })();
 </script>

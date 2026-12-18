@@ -38,6 +38,7 @@ node scripts/tests/chat-filter.mjs                      # friend room word rules
 node scripts/tests/api.mjs                              # run first: expects an empty database
 node scripts/tests/rooms.mjs                            # /api/v likes, /api/c rooms, WebSocket rules, reports, owner close
 node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room, second tab takes over, panel over ads, fullscreen zoom (all outside requests blocked)
+node scripts/tests/social-room.mjs http://localhost:8787 # Social Bar never loads on a page with a friend room open (stand-in ad script)
 node scripts/tests/big-tiles.mjs http://localhost:8787  # shelf big tiles (fresh database; seeds its own opens)
 node scripts/tests/fullscreen-scan.mjs [slug ...]       # every HTML5 title in ~/Documents/studyledge-files: helper present, follows fullscreen (ok) or gets zoomed (scale)
 ```

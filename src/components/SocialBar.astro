@@ -2,6 +2,8 @@
 // Adsterra Social Bar, Break Room pages only. Owner's decision 2026-12-18, knowing the risk: it only works
 // loose on the page (never in the sandboxed ad frame), so unlike every other unit it CAN cover the page,
 // redirect or open pop-ups. It showed a full-screen scam/adult ad on 2026-12-12.
+// Never loads while this browser is in a friend room, so it can't read the chat (FriendRoom.astro reloads the
+// page without it when someone starts or joins a room).
 // To switch it off: set ads.socialBar to '' in src/data/site.ts.
 import { ads } from '../data/site';
 ---
@@ -10,6 +12,9 @@ import { ads } from '../data/site';
     (function () {
       if (window.top !== window.self || !hosts.includes(location.hostname)) return;
       try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (skip.some((z) => tz.startsWith(z))) return; } catch {}
+      // Same check as load() in FriendRoom.astro.
+      try { const r = JSON.parse(localStorage.getItem('sl-room') || 'null'); if (r && r.expires > Date.now()) return; } catch {}
+      window.__slSocialBar = true;
       const s = document.createElement('script');
       s.async = true;
       s.setAttribute('data-cfasync', 'false');

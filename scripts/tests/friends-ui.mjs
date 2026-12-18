@@ -56,7 +56,7 @@ await wait(800);
 ok('rate-lit', await a.evaluate(() => document.querySelector('[data-vote="1"]').classList.contains('is-on')));
 ok('rate-thanks', (await text(a, '[data-rate-score]')) === 'Thanks!', await text(a, '[data-rate-score]'));
 await a.reload({ waitUntil: 'load' });
-await wait(1500);
+await a.waitForFunction(() => document.querySelector('[data-vote="1"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.friends-btn'), { timeout: 15000 }).catch(() => {});
 ok('rate-remembered', await a.evaluate(() => document.querySelector('[data-vote="1"]').getAttribute('aria-pressed') === 'true'));
 
 // Progress: the keep page is asked for on the file address (blocked here, but requested).
@@ -69,7 +69,7 @@ await a.click('.friends-btn');
 ok('panel-open', await vis(a, '[data-friends]'));
 await a.type('[data-f-name]', 'snap');
 await a.click('[data-f-new]');
-await wait(1200);
+await a.waitForFunction(() => document.querySelector('[data-f-status]').textContent.trim() !== '', { timeout: 15000 }).catch(() => {});
 ok('room-not-entered-bad-name', !(await vis(a, '[data-f-room]')) && /name/i.test(await text(a, '[data-f-status]')), await text(a, '[data-f-status]'));
 await a.$eval('[data-f-name]', (el) => { el.value = ''; });
 await a.type('[data-f-name]', 'Sam');
