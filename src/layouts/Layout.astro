@@ -25,6 +25,7 @@ const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
 // form hijacking. (GitHub Pages can't send real headers; this is the meta version.)
 const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
 import AdRails from '../components/AdRails.astro';
+import SocialBar from '../components/SocialBar.astro';
 ---
 <!doctype html>
 <html lang="en" data-look={look}>
@@ -172,5 +173,6 @@ import AdRails from '../components/AdRails.astro';
     )}
 
     {look === 'dark' && <AdRails />}
+    {look === 'dark' && <SocialBar />}
   </body>
 </html>

@@ -1,0 +1,20 @@
+---
+// Adsterra Social Bar, Break Room pages only. Owner's decision 2026-12-18, knowing the risk: it only works
+// loose on the page (never in the sandboxed ad frame), so unlike every other unit it CAN cover the page,
+// redirect or open pop-ups. It showed a full-screen scam/adult ad on 2026-12-12.
+// To switch it off: set ads.socialBar to '' in src/data/site.ts.
+import { ads } from '../data/site';
+---
+{ads.socialBar && (
+  <script is:inline define:vars={{ hosts: ads.enabledHosts, skip: ads.skipTimeZones, src: ads.socialBar }}>
+    (function () {
+      if (window.top !== window.self || !hosts.includes(location.hostname)) return;
+      try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (skip.some((z) => tz.startsWith(z))) return; } catch {}
+      const s = document.createElement('script');
+      s.async = true;
+      s.setAttribute('data-cfasync', 'false');
+      s.src = src;
+      document.body.appendChild(s);
+    })();
+  </script>
+)}
