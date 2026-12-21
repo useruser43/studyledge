@@ -191,5 +191,29 @@ const admin = (path, init = {}, key = KEY) =>
   ok('h-network-cap', last.live - before === 20, String(last.live - before));
 }
 
+// d: Drillion's daily score comparison and missed answers.
+{
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const send = async (v, ua, more = {}, opt = {}) => { const r = await post('/api/d', { d: day, v, ...more }, { ua, ...opt }); return { status: r.status, ...(await r.json()) }; };
+  ok('d-bad-origin', (await post('/api/d', { d: day, v: 100 }, { origin: 'https://evil.example' })).status === 403);
+  ok('d-bad-score', (await send(705, 'd-x')).status === 400 && (await send(101, 'd-x')).status === 400 && (await send('100', 'd-x')).status === 400);
+  ok('d-bad-day', (await post('/api/d', { d: '2020-01-01', v: 100 }, { ua: 'd-x' })).status === 400);
+  ok('d-few-people', (await send(300, 'd-me')).beat === null);
+  for (let i = 0; i < 19; i++) await send(i < 15 ? 100 : 500, 'd-' + i);
+  ok('d-beat', (await send(300, 'd-me', { again: true })).beat === 79, JSON.stringify(await send(300, 'd-me', { again: true })));
+  await send(700, 'd-me');
+  ok('d-top-is-100', (await send(700, 'd-look', { again: true })).beat === 100);
+  ok('d-second-score-ignored', (await send(300, 'd-me', { again: true })).beat === 79);
+  for (let i = 0; i < 40; i++) await send(0, 'd-fake' + i, {}, { ip: '10.77.0.9' });
+  ok('d-network-cap', (await send(100, 'd-me', { again: true })).beat === Math.round((30 / 49) * 100), JSON.stringify(await send(100, 'd-me', { again: true })));
+  const m = (word, ua, p = 'fruit') => post('/api/d', { p, m: word }, { ua });
+  await m('Snozzberry', 'd-a'); await m('snozzberry ', 'd-a'); await m('snozzberry', 'd-b'); await m('<b>x</b>', 'd-b');
+  ok('d-missed-bad-prompt', (await m('x', 'd-a', 'NOT ok')).status === 400);
+  const x = (await (await admin('/api/x')).json()).missed;
+  ok('d-missed', x[0]?.word === 'snozzberry' && x[0].people === 2 && !x.some((r) => /[<>]/.test(r.word)), JSON.stringify(x));
+  const r = await (await admin('/api/x/resolve', { method: 'POST', body: JSON.stringify({ p: 'fruit', m: 'snozzberry', action: 'added' }) })).json();
+  ok('d-missed-resolve', r.resolved === 2 && !(await (await admin('/api/x')).json()).missed.some((q) => q.word === 'snozzberry'));
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -253,3 +253,24 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     });
   })();
 </script>
+
+{game.slug === 'drillion' && (
+  <script is:inline define:vars={{ keepHost: filesHost }}>
+    // Drillion runs on the file address, so it can't reach the stats server
+    // itself: this page passes on its daily score and missed answers.
+    (function () {
+      const frame = document.querySelector('[data-frame]');
+      addEventListener('message', async (e) => {
+        const m = e.data && e.data.drillion;
+        if (!m || e.source !== frame.contentWindow || e.origin !== keepHost) return;
+        const body = m.missed !== undefined ? { p: m.prompt, m: m.missed } : { d: m.date, v: m.score, again: !!m.again };
+        let reply = { ok: false };
+        try {
+          const res = await fetch('/api/d', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          if (res.ok) reply = await res.json();
+        } catch {}
+        frame.contentWindow.postMessage({ drillionReply: { ...reply, id: m.id } }, keepHost);
+      });
+    })();
+  </script>
+)}

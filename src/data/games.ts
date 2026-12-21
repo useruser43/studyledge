@@ -19,6 +19,7 @@ export interface Game {
   color?: string;        // tile background, e.g. '#3b6fb5'
   emoji?: string;        // fallback art, e.g. '🧩'
   controls?: string;     // shown under the player
+  search?: string;       // extra words the shelf search finds it by (not shown)
   added: string;         // 'YYYY-MM-DD', newest get a "New" badge
 }
 

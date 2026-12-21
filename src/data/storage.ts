@@ -87,6 +87,7 @@ export const inStorage = new Set<string>([
   'moto-x3m-spooky-land',
   'moto-x3m-winter',
   'ovo',
+  'drillion',
   'pulsegrid',
   'retro-bowl',
   'retro-bowl-college',

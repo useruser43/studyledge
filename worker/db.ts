@@ -35,6 +35,13 @@ export function ensureSchema(db: D1Database): Promise<void> {
       db.prepare('CREATE INDEX IF NOT EXISTS chat_rooms_net ON chat_rooms (net, day)'),
       db.prepare('CREATE TABLE IF NOT EXISTS chat_tries (net TEXT NOT NULL, hour INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (net, hour))'),
       db.prepare('CREATE TABLE IF NOT EXISTS chat_reports (id INTEGER PRIMARY KEY, code TEXT NOT NULL, reporter TEXT NOT NULL, created TEXT NOT NULL, lines TEXT NOT NULL, resolved TEXT, resolution TEXT)'),
+      // Drillion (added 2026-12-21): who finished the daily (once each), how many people got each
+      // score (so a comparison reads a few rows, not everyone's), and answers people think should count.
+      db.prepare('CREATE TABLE IF NOT EXISTS drill_done (day TEXT NOT NULL, visitor TEXT NOT NULL, net TEXT NOT NULL, PRIMARY KEY (day, visitor))'),
+      db.prepare('CREATE INDEX IF NOT EXISTS drill_done_net ON drill_done (day, net)'),
+      db.prepare('CREATE TABLE IF NOT EXISTS drill_scores (day TEXT NOT NULL, v INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, v))'),
+      db.prepare('CREATE TABLE IF NOT EXISTS drill_missed (prompt TEXT NOT NULL, word TEXT NOT NULL, visitor TEXT NOT NULL, net TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (prompt, word, visitor))'),
+      db.prepare('CREATE INDEX IF NOT EXISTS drill_missed_net ON drill_missed (day, net)'),
     ])
     // Added 2026-12-13: a per-day network id (see network()), so one machine
     // posing as many browsers can't outweigh real people. Older rows have none.

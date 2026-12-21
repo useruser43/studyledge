@@ -55,15 +55,21 @@ for (const c of chats) {
   for (const l of c.lines) lines.push(`> **${plain(l.from)}** ${plain(l.m)}  `);
   lines.push('');
 }
+// Drillion answers people think should count (add them to scripts/drillion/lists).
+const missed = x.missed ?? [];
+lines.push(`## Drillion: should these count? (${missed.length})`, '');
+if (!missed.length) lines.push('None.', '');
+else lines.push('| Prompt | Answer | People |', '|---|---|---|', ...missed.map((m) => `| ${plain(m.prompt)} | ${plain(m.word)} | ${m.people} |`), '');
 lines.push(
   '## Handling', '',
   '- Room handled: `POST /api/x/resolve {c: <code>, action: closed | dismissed}` (closed ends the room for everyone)',
   '- Request added or not wanted: `POST /api/x/resolve {q: <key>, action: added | dismissed}`',
   '- Report fixed: `POST /api/x/resolve {s: <slug>, action: fixed | hidden | dismissed}`',
+  '- Drillion answer handled: `POST /api/x/resolve {p: <prompt>, m: <answer>, action: added | dismissed}`',
   '- ⚠ broken = 3+ people on 3+ networks in 14 days.', '',
   `Request keys: ${requests.map((r) => '`' + r.key + '`').join(', ') || 'none'}`, '',
 );
 
 const md = lines.join('\n');
-if (out) { fs.writeFileSync(out, md); console.log(`wrote ${out}: ${requests.length} requests, ${reports.length} reports, ${chats.length} room reports`); }
+if (out) { fs.writeFileSync(out, md); console.log(`wrote ${out}: ${requests.length} requests, ${reports.length} reports, ${chats.length} room reports, ${missed.length} Drillion answers`); }
 else console.log(md);

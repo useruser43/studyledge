@@ -27,6 +27,7 @@ R = 2  # render at 2x, then shrink, for clean edges
 
 # Official square art found inside the title folders (checked by eye).
 ICON_SOURCES = {
+    'drillion': 'scripts/icon-art/drillion.png',
     'fireboy-and-watergirl-3': 'scripts/icon-art/fireboy-and-watergirl-3.png',
     'moto-x3m-spooky-land': 'scripts/icon-art/moto-x3m-spooky-land.png',
     'moto-x3m-winter': 'scripts/icon-art/moto-x3m-winter.jpeg',

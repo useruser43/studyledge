@@ -12,9 +12,12 @@
 //   GET  /api/c/ws?c=&n=&s=             WebSocket into room c as name n, on title s ('' = the shelf) (see chat.ts)
 //   GET  /api/t                         top this week, trending (people, last 4 hours), all-time totals,
 //                                       and today's pick {s, kind: 'rise' | 'rotation'} (see pick.ts)
+//   POST /api/d            {d, v, again?}  Drillion daily finished: day d (New York), score v → {ok, beat} (% of others, null under 20 people)
+//                          {p, m}          Drillion: answer m should count for prompt p; owner-only list
 //   GET  /api/x            (admin)      full stats for the weekly briefing
 //   POST /api/x/resolve    (admin) {s, action}   mark a title's open reports handled
 //                          (admin) {q, action}   mark a request handled (q = its key; action added | dismissed)
+//                          (admin) {p, m, action}  drop a Drillion answer from the list (action added | dismissed)
 //                          (admin) {c, action}   handle a friend room's reports (action closed | dismissed; closed ends the room)
 //
 // Only Break Room pages call these. Admin calls need "Authorization: Bearer <key>";
@@ -55,6 +58,11 @@ const VOTES_PER_NETWORK_TITLE = 5;
 // Friend rooms: new rooms per network per day, and code guesses per network per hour.
 const ROOMS_PER_NETWORK_DAY = 5;
 const ROOM_TRIES_PER_NETWORK_HOUR = 30;
+// Drillion: scores per network per day, people needed before comparing, and missed answers per network per day.
+const DRILL_PER_NETWORK_DAY = 30;
+const DRILL_MIN_PEOPLE = 20;
+const MISSED_PER_NETWORK_DAY = 20;
+const DRILL_PROMPT = /^[a-z0-9-]{1,30}$/;
 const ROOM_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels (no words), no digits
 const ROOM_CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{6}$/;
 
@@ -79,7 +87,7 @@ async function slugs(env: Env, base: string): Promise<Set<string>> {
   return set;
 }
 
-async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; t?: unknown; q?: unknown; v?: unknown; c?: unknown; action?: unknown } | Response> {
+async function readBody(req: Request): Promise<{ s?: unknown; n?: unknown; t?: unknown; q?: unknown; v?: unknown; c?: unknown; d?: unknown; p?: unknown; m?: unknown; again?: unknown; action?: unknown } | Response> {
   if (!(req.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) return fail(415, 'json only');
   if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BODY) return fail(413, 'too large');
   const text = await req.text();
@@ -137,6 +145,11 @@ async function chatReportList(db: D1Database) {
   }
   return [...g.values()];
 }
+
+const missedList = async (db: D1Database) =>
+  (await db
+    .prepare('SELECT prompt, word, COUNT(*) AS people FROM drill_missed GROUP BY prompt, word ORDER BY people DESC, prompt, word LIMIT 100')
+    .all<{ prompt: string; word: string; people: number }>()).results;
 
 // Wrong room codes per network per hour, counted the same way for joining and
 // for connecting directly, so codes can't be guessed through either.
@@ -266,13 +279,13 @@ async function adminStats(db: D1Database, all: Set<string>) {
   const requests = await requestList(db);
   const chatReports = await chatReportList(db);
   const rooms = (await db.prepare('SELECT COUNT(*) AS n FROM chat_rooms WHERE day >= ?').bind(daysAgo(6)).first<number>('n')) ?? 0;
-  return { generated: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, reports, broken, unopened30, requests, chatReports, roomsWeek: rooms };
+  return { generated: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, reports, broken, unopened30, requests, chatReports, roomsWeek: rooms, missed: await missedList(db) };
 }
 
 async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const route = `${req.method} ${url.pathname.replace(/\/+$/, '')}`;
-  const known = ['/api/o', '/api/r', '/api/q', '/api/h', '/api/t', '/api/v', '/api/c', '/api/c/join', '/api/c/ws', '/api/x', '/api/x/resolve'];
+  const known = ['/api/o', '/api/r', '/api/q', '/api/h', '/api/t', '/api/v', '/api/d', '/api/c', '/api/c/join', '/api/c/ws', '/api/x', '/api/x/resolve'];
   if (!known.includes(url.pathname.replace(/\/+$/, ''))) return fail(404, 'not found');
   if (!env.DB) return route === 'GET /api/t' ? json({ week: [], now: [], total: {} }) : fail(503, 'no database');
   const db = env.DB;
@@ -367,6 +380,41 @@ async function handle(req: Request, env: Env): Promise<Response> {
             .run();
       }
       return json({ ok: true, ...(await score(db, slug)) });
+    }
+    case 'POST /api/d': {
+      if (!siteOrigin(req, env)) return fail(403, 'origin');
+      const body = await readBody(req);
+      if (body instanceof Response) return body;
+      await ensureSchema(db);
+      const day = today();
+      const s = await salt(db);
+      const who = await visitor(req, s, day);
+      const net = await network(req, s, day);
+      if (body.m !== undefined) {
+        const word = clean(body.m, 60).toLowerCase();
+        if (!word || typeof body.p !== 'string' || !DRILL_PROMPT.test(body.p)) return fail(400, 'need p and m');
+        const used = (await db.prepare('SELECT COUNT(*) AS n FROM drill_missed WHERE day = ? AND net = ?').bind(day, net).first<number>('n')) ?? 0;
+        if (used < MISSED_PER_NETWORK_DAY)
+          await db.prepare('INSERT OR IGNORE INTO drill_missed (prompt, word, visitor, net, day) VALUES (?, ?, ?, ?, ?)').bind(body.p, word, who, net, day).run();
+        return json({ ok: true });
+      }
+      // The daily's own day (New York); yesterday's too, for someone who finishes just after midnight.
+      const drill = body.d;
+      const v = body.v;
+      if (typeof drill !== 'string' || ![nyDay(), addDays(nyDay(), -1)].includes(drill)) return fail(400, 'day');
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 700 || v % 5) return fail(400, 'score');
+      if (!body.again) {
+        const used = (await db.prepare('SELECT COUNT(*) AS n FROM drill_done WHERE day = ? AND net = ?').bind(drill, net).first<number>('n')) ?? 0;
+        if (used < DRILL_PER_NETWORK_DAY) {
+          const r = await db.prepare('INSERT OR IGNORE INTO drill_done (day, visitor, net) VALUES (?, ?, ?)').bind(drill, who, net).run();
+          if (r.meta.changes > 0) await db.prepare('INSERT INTO drill_scores (day, v, n) VALUES (?, ?, 1) ON CONFLICT(day, v) DO UPDATE SET n = n + 1').bind(drill, v).run();
+        }
+      }
+      const c = await db
+        .prepare('SELECT COALESCE(SUM(n), 0) AS n, COALESCE(SUM(CASE WHEN v < ? THEN n END), 0) AS below FROM drill_scores WHERE day = ?')
+        .bind(v, drill)
+        .first<{ n: number; below: number }>();
+      return json({ ok: true, beat: c && c.n >= DRILL_MIN_PEOPLE ? Math.min(100, Math.round((c.below / (c.n - 1)) * 100)) : null });
     }
     case 'GET /api/c':
       return json({ ok: !!env.CHAT });
@@ -474,6 +522,12 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const body = await readBody(req);
       if (body instanceof Response) return body;
       const action = typeof body.action === 'string' ? body.action : '';
+      if (typeof body.m === 'string') {
+        if (typeof body.p !== 'string' || !['added', 'dismissed'].includes(action)) return fail(400, 'need p, m and action');
+        await ensureSchema(db);
+        const r = await db.prepare('DELETE FROM drill_missed WHERE prompt = ? AND word = ?').bind(body.p, body.m).run();
+        return json({ ok: true, resolved: r.meta.changes });
+      }
       if (typeof body.c === 'string') {
         if (!ROOM_CODE.test(body.c) || !['closed', 'dismissed'].includes(action)) return fail(400, 'need c and action');
         await ensureSchema(db);
@@ -526,6 +580,9 @@ export default {
     if (!env.DB) return;
     await ensureSchema(env.DB);
     await env.DB.prepare('DELETE FROM opens WHERE day < ?').bind(daysAgo(KEEP_OPENS_DAYS)).run();
+    await env.DB.prepare('DELETE FROM drill_done WHERE day < ?').bind(daysAgo(3)).run();
+    await env.DB.prepare('DELETE FROM drill_scores WHERE day < ?').bind(daysAgo(KEEP_OPENS_DAYS)).run();
+    await env.DB.prepare('DELETE FROM drill_missed WHERE day < ?').bind(daysAgo(KEEP_OPENS_DAYS)).run();
     await env.DB.prepare('DELETE FROM live WHERE seen < ?').bind(Math.floor(Date.now() / 60_000) - 60).run();
     await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'pick:%' AND k < ?").bind(`pick:${addDays(nyDay(), -30)}`).run();
     // Friend rooms: drop codes a week after they ended, and old join counts.

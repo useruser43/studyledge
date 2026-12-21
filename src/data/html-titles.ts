@@ -48,6 +48,7 @@ const rows: Row[] = [
   ['doodle-jump', 'Doodle Jump', 'Arcade', 'Bounce higher and higher on an endless column of platforms.'],
   ['drift-boss', 'Drift Boss', 'Driving', 'Tap to drift around endless corners without falling off.'],
   ['drift-hunters', 'Drift Hunters', 'Driving', 'Tune your car and drift around the tracks for points.'],
+  ['drillion', 'Drillion', 'Puzzle', 'Seven prompts, 25 seconds each. The rarer your answer, the deeper you drill. New every day, or go on forever in Infinite.'],
   ['drive-mad', 'Drive Mad', 'Driving', 'Get your truck across wild physics tracks in one piece.'],
   ['eaglercraft', 'Eaglercraft', 'Simulation', 'Build, mine and explore a blocky world in this browser version of classic Minecraft.'],
   ['fireboy-and-watergirl', 'Fireboy and Watergirl', 'Puzzle', 'Guide two heroes through the Forest Temple together.'],
@@ -123,4 +124,5 @@ export const htmlTitles: Game[] = rows.map(([slug, name, category, description])
   emoji: emojiFor[category],
   controls: 'Click inside first so it gets your keyboard. Most use the mouse, arrow keys, or WASD.',
   added: '2026-12-10',
+  ...(slug === 'drillion' && { controls: 'Type your answer and press Enter.', search: 'krillion trivia quiz words' }),
 }));

@@ -41,5 +41,7 @@ node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, t
 node scripts/tests/guards.mjs http://localhost:8787      # ad frame only runs inside StudyLedge, http moves to https, "/" can be typed
 node scripts/tests/social-room.mjs http://localhost:8787 # Social Bar never loads on a page with a friend room open (stand-in ad script)
 node scripts/tests/big-tiles.mjs http://localhost:8787  # shelf big tiles (fresh database; seeds its own opens)
+node scripts/tests/drillion.mjs                         # Drillion: autocorrect, "Did you mean", answer lists, 30 days without repeats (no server needed)
+node scripts/tests/drillion-ui.mjs http://localhost:8787 # Drillion in its title page: whole daily, reload, Infinite, phone size, time running out
 node scripts/tests/fullscreen-scan.mjs [slug ...]       # every HTML5 title in ~/Documents/studyledge-files: helper present, follows fullscreen (ok) or gets zoomed (scale)
 ```

@@ -30,7 +30,7 @@ const isNew =
   data-slug={game.slug}
   data-name={game.name.toLowerCase()}
   data-category={game.category}
-  data-description={game.description.toLowerCase()}
+  data-description={`${game.description} ${game.search ?? ''}`.trim().toLowerCase()}
 >
   <span class="tile__pic">
     <img class="tile__img" src={url(isBig ? `/icons/big/${game.slug}.webp` : `/icons/${game.slug}.webp`)} data-icon={url(`/icons/${game.slug}.webp`)} data-icon-big={url(`/icons/big/${game.slug}.webp`)} alt="" width="256" height="256" loading={isBig ? 'eager' : 'lazy'} decoding="async" />
