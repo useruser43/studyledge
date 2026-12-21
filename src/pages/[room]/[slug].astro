@@ -46,9 +46,9 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
 ---
 <Layout noindex look="dark">
   <div class="viewer-bar">
-    <a class="back-link" href={url(`/${room}/`)}>← Break Room</a>
+    <a class="back-link" href={url(`/${room}/`)}><i class="i i-back" aria-hidden="true"></i><span>Break Room</span></a>
     <h1>{game.name}</h1>
-    <button class="save-btn" type="button" data-save aria-pressed="false"><span aria-hidden="true">☆</span> Save</button>
+    <button class="save-btn" type="button" data-save aria-pressed="false"><i class="i i-star" aria-hidden="true"></i> Save</button>
     <div class="viewer-bar__actions">
       <button class="secondary-button" type="button" data-reload>Reload</button>
       <button class="secondary-button" type="button" data-fullscreen>Fullscreen</button>
@@ -73,8 +73,8 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
       <p class="viewer-info__desc">{game.description} <span class="viewer-info__cat">{game.category}</span><span class="viewer-info__opens" data-opens hidden></span></p>
       {game.controls && <p class="viewer-info__controls"><strong>Controls:</strong> {game.controls}</p>}
       <div class="rate" data-rate hidden>
-        <button class="rate__btn" type="button" data-vote="1" aria-pressed="false" aria-label="Like"><span aria-hidden="true">👍</span></button>
-        <button class="rate__btn" type="button" data-vote="-1" aria-pressed="false" aria-label="Dislike"><span aria-hidden="true">👎</span></button>
+        <button class="rate__btn" type="button" data-vote="1" aria-pressed="false" aria-label="Like"><i class="i i-up" aria-hidden="true"></i></button>
+        <button class="rate__btn" type="button" data-vote="-1" aria-pressed="false" aria-label="Dislike"><i class="i i-down" aria-hidden="true"></i></button>
         <span class="rate__score" data-rate-score aria-live="polite"></span>
       </div>
       <div class="report" data-report-box hidden>
@@ -163,7 +163,7 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     SL.recordOpen(slug);
     const btn = document.querySelector('[data-save]');
     const show = (on) => {
-      btn.innerHTML = on ? '<span aria-hidden="true">★</span> Saved' : '<span aria-hidden="true">☆</span> Save';
+      btn.innerHTML = on ? '<i class="i i-star-on" aria-hidden="true"></i> Saved' : '<i class="i i-star" aria-hidden="true"></i> Save';
       btn.classList.toggle('is-saved', on);
       btn.setAttribute('aria-pressed', String(on));
     };

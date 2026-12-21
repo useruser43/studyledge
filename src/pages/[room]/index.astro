@@ -6,6 +6,7 @@ import NativeAd from '../../components/NativeAd.astro';
 import FriendRoom from '../../components/FriendRoom.astro';
 import { games, categories, favorites } from '../../data/games';
 import { room } from '../../data/room';
+import { url } from '../../lib/url';
 import officialIcons from '../../data/official-icons.json';
 
 export function getStaticPaths() {
@@ -42,6 +43,7 @@ const NATIVE_AFTER = 90;
 // nothing jumps); the script below moves them to the live top 6 (10+ opens
 // this week each), keeping favorites where there aren't enough.
 const BIG = 6;
+const PINNED = 'drillion'; // the wide picture at the top; art: public/features/<slug>.webp
 const BIG_MIN_OPENS = 10;
 const bigFallback = favorites.filter((slug) => games.some((g) => g.slug === slug));
 const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
@@ -70,13 +72,21 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
   <div data-home>
 
   <section class="spotlight is-single" data-spotlight aria-label="Today">
+    <a class="pin" href={url(`/${room}/${PINNED}/`)}>
+      <img class="pin__art" src={url(`/features/${PINNED}.webp`)} alt="" width="1400" height="560" fetchpriority="high" />
+      <span class="pin__body">
+        <span class="pin__tag"><i class="i i-pin" aria-hidden="true"></i>Pinned</span>
+        <span class="pin__name">Drillion</span>
+        <span class="pin__text">Seven prompts a day. The rarer your answer, the deeper you drill.</span>
+        <span class="pin__go">Open</span>
+      </span>
+    </a>
     <a class="spot spot--daily" data-daily hidden>
       <span class="spot__pic"><img alt="" width="480" height="300" data-spot-img /></span>
       <span class="spot__body">
-        <span class="spot__label" data-daily-label>★ Daily pick</span>
+        <span class="spot__label" data-daily-label>Daily pick</span>
         <span class="spot__name" data-spot-name></span>
         <span class="spot__meta" data-spot-meta></span>
-        <span class="spot__go">Open →</span>
       </span>
     </a>
     <a class="spot spot--trend" data-trend hidden>
@@ -269,7 +279,7 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
         }
         const on = SL.isSaved(card.dataset.slug);
         star.classList.toggle('is-saved', on);
-        star.textContent = on ? '★' : '☆';
+        star.innerHTML = '<i class="i ' + (on ? 'i-star-on' : 'i-star') + '"></i>';
         star.setAttribute('aria-label', on ? 'Saved' : 'Save');
       });
     }
@@ -293,12 +303,12 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
       daily = SL.daily();
       if (!daily) return;
       const rise = SL.dailyKind() === 'rise';
-      dailyEl.querySelector('[data-daily-label]').textContent = rise ? '↑ Rising pick' : '★ Daily pick';
+      dailyEl.querySelector('[data-daily-label]').textContent = rise ? 'Rising pick' : 'Daily pick';
       const bits = [];
       if (rise) bits.push('Rose the most yesterday');
       const n = SL.streak();
-      if (n >= 2) bits.push('🔥 ' + n + '-day streak');
-      if (SL.dailyDone()) bits.push('✓ Opened today');
+      if (n >= 2) bits.push(n + '-day streak');
+      if (SL.dailyDone()) bits.push('Opened today');
       spot(dailyEl, daily, bits.join(' · ') || 'Today only');
     }
     if (SL && SL.hasPickToday()) showDaily();
@@ -342,7 +352,7 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
           const r = document.createElement('span');
           r.className = 'tile__rank';
           r.textContent = '#' + (k + 1) + ' this week · ' + opens.toLocaleString() + ' opens';
-          t.appendChild(r);
+          t.querySelector('.tile__label').appendChild(r);
         }
       });
       bigRows();
@@ -389,7 +399,7 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
         if (hot.has(card.dataset.slug) && !pill) {
           const p = document.createElement('span');
           p.className = 'tile__trend';
-          p.textContent = '🔥 Trending now';
+          p.textContent = 'Trending';
           card.querySelector('.tile__pic').appendChild(p);
         } else if (!hot.has(card.dataset.slug) && pill) pill.remove();
       });

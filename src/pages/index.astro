@@ -33,18 +33,9 @@ const total = linkGroups.reduce((n, g) => n + g.links.length, 0);
       </div>
     </section>
 
-    <section class="facts" aria-label="At a glance">
-      <div class="band__inner facts__row">
-        <p><strong>{total}</strong> hand-picked study sites</p>
-        <p><strong>Free</strong> with no account needed</p>
-        <p><strong>{linkGroups.length}</strong> subjects, one page</p>
-        <p><strong>Keyboard</strong> friendly from start to finish</p>
-      </div>
-    </section>
-
     <section class="band band--grey" id="links">
       <div class="band__inner">
-        <h2 class="band__title">Hand-picked <em>study sites</em></h2>
+        <h2 class="band__title">Hand-picked study sites</h2>
         <p class="band__lede">Every link opens in a new tab, so this page stays right where you left it.</p>
         <div class="link-groups" data-links>
           {linkGroups.map((group) => (
@@ -76,12 +67,12 @@ const total = linkGroups.reduce((n, g) => n + g.links.length, 0);
 
     <section class="band" id="tips">
       <div class="band__inner">
-        <h2 class="band__title">Search <em>faster</em></h2>
-        <ol class="tips">
+        <h2 class="band__title">Search faster</h2>
+        <ul class="tips">
           <li><strong>Type to narrow the list.</strong> The study sites filter as you type: try <q>graph</q> or <q>cite</q>.</li>
           <li><strong>Press the down arrow</strong> to move from the search box into the matching sites, then Enter to open one.</li>
           <li><strong>Press Enter in the search box</strong> to search the whole web on Google instead.</li>
-        </ol>
+        </ul>
       </div>
     </section>
 

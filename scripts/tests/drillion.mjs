@@ -5,11 +5,12 @@ import os from 'node:os';
 const dir = `${os.homedir()}/Documents/studyledge-files/apps/drillion/`;
 globalThis.window = undefined;
 (0, eval)(fs.readFileSync(dir + 'match.js', 'utf8'));
-const w = {}; new Function('window', fs.readFileSync(dir + 'data.js', 'utf8'))(w);
+const w = {}; new Function('window', fs.readFileSync(dir + 'prompts.js', 'utf8'))(w);
+for (const p of w.DRILLION_DATA) new Function('DRILLION_LISTS', fs.readFileSync(`${dir}lists/${p.id}.js`, 'utf8'))(w.DRILLION_LISTS);
 const data = w.DRILLION_DATA, { load, match, norm, dailySet } = globalThis.Drill;
 let failed = 0;
 const ok = (name, cond, info = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' ' + info}`); };
-const lists = Object.fromEntries(data.map((p) => [p.id, load(p)]));
+const lists = Object.fromEntries(data.map((p) => [p.id, load(p.id, w.DRILLION_LISTS[p.id])]));
 const say = (r) => r.hit ? `${r.fixed ? '~' : ''}${r.hit.name}` : r.maybe ? 'maybe ' + r.maybe.map((a) => a.name).join('/') : 'none';
 const is = (id, typed, want) => { const got = say(match(lists[id], typed)); ok(`${id}: "${typed}" → ${want}`, norm(got) === norm(want) && got[0] === want[0] || got.toLowerCase() === want.toLowerCase(), `got ${got}`); };
 

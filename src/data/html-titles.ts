@@ -123,6 +123,6 @@ export const htmlTitles: Game[] = rows.map(([slug, name, category, description])
   color: colorFor(slug),
   emoji: emojiFor[category],
   controls: 'Click inside first so it gets your keyboard. Most use the mouse, arrow keys, or WASD.',
-  added: '2026-12-10',
+  added: slug === 'drillion' ? '2026-12-21' : '2026-12-10',
   ...(slug === 'drillion' && { controls: 'Type your answer and press Enter.', search: 'krillion trivia quiz words' }),
 }));

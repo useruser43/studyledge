@@ -1,18 +1,23 @@
 """Build Drillion's answer lists: lists/*.txt (hand-written) + ~/.cache/drillion
-(fetch.py) -> <title folder>/data.js
+(fetch.py, fetch_more.py) -> <title folder>/prompts.js (the prompts) and
+lists/<prompt>.js (its answers, loaded when the prompt comes up)
+
+Several open sources are merged per prompt; how often people read an answer's
+encyclopedia page decides how familiar it is, so how much it scores. The
+hand-written lists set the scale, and block.txt takes out wrong entries.
 
   python3 scripts/drillion/build.py [--report]
 
 lists/*.txt: '# id | prompt | extra data sets', then tiers T B G M (10 30 60 85),
 F (15, cheeky but fair) and D (100, one per prompt). '=' joins alternate names.
-Extra names from the data sets fill holes: they land in G or M, never lower.
+Everything else lands in B, G or M by its readership next to the hand-written ones.
 Fails if a prompt has no 100-pointer, too few answers, or a banned word.
 """
 import codecs, json, pathlib, re, sys, unicodedata
 
 HERE = pathlib.Path(__file__).parent
 CACHE = pathlib.Path.home() / '.cache/drillion'
-OUT = pathlib.Path.home() / 'Documents/studyledge-files/apps/drillion/data.js'
+OUT = pathlib.Path.home() / 'Documents/studyledge-files/apps/drillion/prompts.js'
 TIERS = 'TFBGMD'  # 10 15 30 60 85 100
 # Slurs never count, in any list (rot13, matched as word starts).
 SLURS = re.compile(r'\b(' + codecs.decode('avttre|avttn|snttbg|snttvat|snttvrfg|xvxr\\o|xvxrf|fcvp\\o|fcvpf|fcvpx|puvax\\o|puvaxf|puvaxvr|jrgonpx|enturnq|tbbx\\o|tbbxf|qlxr|genaal|ergneqf?\\o|qnexvr|qnexl|qnexrl|cvpxnavaal|uroer|puvanzna|fuvxfn|lvq\\o|lvqf|wvtnobb|pbba\\o|pbbaf\\o|qntb|jbc\\o|jbcf|tbyyvjbt|fnzob\\o|fdhnj', 'rot13') + ')')
@@ -24,21 +29,77 @@ def norm(s):  # keep in step with norm() in main.js
     s = re.sub(r'[^a-z0-9+#]+', ' ', s).strip()
     return re.sub(r'^(the|a|an) (?=.)', '', s)
 
-MOST = 1500  # per data set, best known first; past that nobody would think of them
+VIEWS = json.loads((CACHE / 'views.json').read_text())
+def fam(*titles):
+    """How often people read about it: the most-read page with one of these names."""
+    return max((VIEWS.get((t[:1].upper() + t[1:]).replace(' ', '_'), 0) for t in titles if t), default=0)
+_data = {}
+TAXA = set('bird mammal fish shark insect reptile primate treetaxon snake dinosaur'.split())
 def data(name):
-    rows = json.loads((CACHE / f'{name}.json').read_text())[:MOST]
-    for r in rows: r['l'] = {'Andy Murray Bartoli': 'Marion Bartoli'}.get(r['l'], r['l'])  # vandalised label
-    return rows
+    """A Wikidata set, most familiar first. n = readership, with the number of language editions to break ties."""
+    if name not in _data:
+        rows = json.loads((CACHE / f'{name}.json').read_text())
+        for r in rows:
+            r['l'] = {'Andy Murray Bartoli': 'Marion Bartoli'}.get(r['l'], r['l'])  # vandalised label
+            if name in TAXA and r['t']: r['a'].append(r['l']); r['l'] = PAREN.sub('', r['t'])  # Blue whale, not Balaenoptera musculus
+            r['n'] = fam(r['t'] or r['l']) + r['n'] / 1000
+        _data[name] = sorted(rows, key=lambda r: -r['n'])
+    return [dict(r) for r in _data[name]]
+
+ALIASES = json.loads((CACHE / 'more/aliases.json').read_text())
+SKIP = re.compile(r'^(Characters in|Types of|Muscles of|Branches of|Progression of|Portrayal of|Classification of|Automobile manufacturers|Dog breed|Shakespearean|List|Lists|Outline|Glossary|Index|Timeline|History|Comparison|Bibliography|Discography|Unreleased songs|Template|Draft)\b|^\d{4}s? in |discography$|filmography$|videography$|\b(characters|family tree|terminology|industry|cuisine)$', re.I)
+def more(id):
+    """The extra sources of a prompt: [(readership, names)]. A fan wiki's entries get no
+    readership (their names are often also something famous), and real people are left out."""
+    out = []
+    for line in (HERE / 'sources.txt').read_text().splitlines():
+        if not line.startswith(id + ':'): continue
+        for wiki in sorted({s.split(':')[0] for s in line.split(':', 1)[1].split()}):
+            if wiki in 'wp':
+                f = CACHE / f'more/{wiki}-{id}.json'
+                pages = {t: ALIASES.get(t, []) if wiki == 'p' else [] for t in json.loads(f.read_text())}
+            else:
+                pages = {}
+                for s in line.split(':', 1)[1].split():
+                    if s.startswith(wiki + ':'): pages.update(fan(wiki, *(s.split(':', 1)[1].split('/') + ['0'])[:2]))
+            for t, also in pages.items():
+                if SKIP.search(t) or '/' in t and wiki not in 'wp': continue
+                if wiki not in 'wp' and (PAREN.sub('', t) in real_people() or len(t) < 3): continue
+                out.append((fam(t) if wiki in 'wp' else 0, names({'l': t, 'a': also})))
+    return sorted(out, key=lambda x: -x[0])
+_real = set()
+def real_people():
+    if not _real:
+        for s in 'actor singer rapper composer painter physicist philosopher author footballer basketballer tennis band country bigcity uscity'.split(): _real.update(r['l'] for r in data(s))
+        for f in 'actorlist singer rapper scientist leader band composer'.split(): _real.update(PAREN.sub('', t) for t in json.loads((CACHE / f'more/p-{f}.json').read_text()))
+    return _real
+def fan(wiki, cat, levels):
+    f = CACHE / f"more/{wiki}-{re.sub(r'[^A-Za-z0-9]+', '_', cat)}.json"
+    if not f.exists(): return {}
+    d = json.loads(f.read_text()); out = dict(d['pages'])
+    if int(levels):
+        for s in d['subs']: out.update(fan(wiki, s, int(levels) - 1))
+    return out
+
+BLOCK = {}
+for _l in (HERE / 'block.txt').read_text().splitlines():
+    if ':' in _l and not _l.startswith('#'):
+        _i, _w = _l.split(':', 1); BLOCK.setdefault(_i, set()).update(norm(x) for x in _w.split(',') if x.strip())
+# Prompts whose answers are names of people, bands or works: "Queen" and "Queen Latifah" are never the same answer.
+NAMED = set('singer rapper band composer scientist actorlist nbaplayer author painter philosopher footballer tennis leader film film-one film-the tv tv-one anime sitcom cartoon book showtune swiftsong starwars potter simpsons spongebob mario superhero villain friends instrumentgroup shakespeare god myth disneymovie club airline brand store'.split())
+SURNAMES = set('singer rapper composer scientist actorlist nbaplayer author painter philosopher footballer tennis leader'.split())
 
 LATIN = re.compile(r"^[\x20-\x7e\u00a0-\u024f\u1e00-\u1eff’ʻ–]+$")
-NOISE = re.compile(r'\s*\([^)]*\)$|,\s.*$')
+PAREN = re.compile(r'\s*\([^)]*\)$')
+places = False  # while on for the geography prompts: "Monroe, Wisconsin" also counts as "Monroe"
 def names(row, suffix=''):
     """An entry's label plus usable aliases, with noisy endings also dropped."""
     out = []
     for s in [row['l'], *row['a']]:
-        for v in (s, NOISE.sub('', s), re.sub(suffix, '', s, flags=re.I) if suffix else s):
+        v = PAREN.sub('', s)
+        for v in (v, s, re.sub(r',\s.*$', '', v) if places else v, re.sub(suffix, '', v, flags=re.I) if suffix else v):
             v = v.strip()
-            if 2 <= len(v) <= 38 and LATIN.match(v) and v not in out: out.append(v)
+            if (2 <= len(v) <= 38 or s == row['l'] and len(v) <= 60) and LATIN.match(v) and v not in out: out.append(v)
     return out or [row['l']]
 
 SMALL = set('a an and at by for from in of on or the to with de la le del di da al el n o vs you\'d'.split())
@@ -54,8 +115,8 @@ class Prompt:
     def add(s, tier, forms):
         forms = [f.strip() for f in forms if f.strip()]
         if forms and forms[0].islower(): forms[0] = title(forms[0])
-        keys = [k for i, k in enumerate(dict.fromkeys(map(norm, forms))) if k and k not in s.seen and (i == 0 or s.id.startswith('w-') or not s.near(k)) and not SLURS.search(k)]
-        if not keys or norm(forms[0]) in s.seen or SLURS.search(norm(forms[0])): return
+        keys = [k for i, k in enumerate(dict.fromkeys(map(norm, forms))) if k and k not in s.seen and (i == 0 or s.id.startswith('w-') or not s.near(k)) and not SLURS.search(k) and k not in BLOCK.get(s.id, ())]
+        if not keys or not norm(forms[0]) or norm(forms[0]) in BLOCK.get(s.id, ()) or norm(forms[0]) in s.seen or SLURS.search(norm(forms[0])): return
         for k in keys: s.seen[k] = forms[0]
         s.row[forms[0]] = [tier, forms[0], [k for k in keys if k != norm(forms[0])]]
         s.rows.append(s.row[forms[0]])
@@ -63,15 +124,15 @@ class Prompt:
         """A data set entry: if it is another name for an answer we have (Canis for
         dog), it joins that answer instead of scoring as something rarer."""
         keys = [k for k in dict.fromkeys(map(norm, forms)) if k and not SLURS.search(k)]
-        known = next((s.near(k) for k in keys if s.near(k)), None)
+        known = next((s.near(k) for k in (keys[:1] if s.id in NAMED else keys) if s.near(k)), None)
         if known is None: return s.add(tier, forms)
         row = s.row[s.seen[known]]
         for k in keys:
-            if not s.near(k): s.seen[k] = row[1]; row[2].append(k)
+            if not s.near(k) and k not in BLOCK.get(s.id, ()): s.seen[k] = row[1]; row[2].append(k)
 
 PROMPTS = []
 def spread(n):  # tier boundaries for a list ranked by familiarity
-    return min(max(3, n * .16), 14), min(n * .45, 55), min(n * .78, 190)
+    return min(max(3, n * .16), 14), min(n * .45, 80 + n * .004), min(n * .78, 400 + n * .02)
 
 def ranked(id, text, rows, gem, top=''):
     """rows: name-lists, most familiar first. top: hand-picked T answers."""
@@ -92,17 +153,24 @@ def ranked(id, text, rows, gem, top=''):
     a, b, c = spread(len(rows))
     if head: a = len(head)
     for i, r in enumerate(head + rest): p.add('T' if i < a else 'B' if i < b else 'G' if i < c else 'M', r)
-    PROMPTS.append(p); return p
+    fill(p); PROMPTS.append(p); return p
+
+def fill(p, sets=()):
+    """Add every other source to a prompt, scored against the answers it already has."""
+    mid = lambda t: (sorted(fam(r[1], r[1].capitalize()) for r in p.rows if r[0] == t) or [0])
+    b, g = (max(1, m[len(m) // 2]) for m in (mid('B'), mid('G')))
+    tail = r' (cheese|soup|bread|sauce|music|cat|dog|muscle|bone|horse|dance|pose|river|language|national park|hat)( PDO| PGI)?$'
+    rows = [(r['n'], names(r, tail)) for name in sets for r in data(name)] + [(n, names({'l': f[0], 'a': f[1:]}, tail)) for n, f in more(p.id)]
+    own = {norm(w) for w in p.text.split()}  # "bread" is no answer to "Name a type of bread"
+    for n, f in sorted(rows, key=lambda x: -x[0]):
+        if norm(f[0]) not in own: p.extra('B' if n >= b else 'G' if n >= g else 'M', f)
 
 def hand():
     for f in sorted((HERE / 'lists').glob('*.txt')):
         p, extra, later = None, '', []
         def finish():
             if not p: return
-            sets = [x.strip() for x in extra.split(',') if x.strip()]
-            if sets:
-                rows = sorted((r for name in sets for r in data(name)), key=lambda r: -r['n'])[:MOST]; cut = len(rows) * .12
-                for i, r in enumerate(rows): p.extra('G' if i < cut else 'M', names(r, r' (cheese|soup|bread|sauce|music|cat|dog)( PDO| PGI)?$'))
+            fill(p, [x.strip() for x in extra.split(',') if x.strip()])
             PROMPTS.append(p)
         for line in f.read_text().splitlines():
             if line.startswith('#'):
@@ -123,7 +191,7 @@ def geo():
     C = {}
     for r in data('country'):
         n = fix.get(r['l'], r['l']); C.setdefault(n, [r['n'], r['x']])
-    for n, x in more.items(): C.setdefault(n, [230, x])
+    for n, x in more.items(): C.setdefault(n, [fam(n), x])
     order = sorted(C, key=lambda n: -C[n][0])
     print('  countries:', len(order), ', '.join(sorted(order)) if '--report' in sys.argv else '')
     F = lambda n: [n, *alias.get(n, '').split(',')]
@@ -153,8 +221,8 @@ def geo():
     for r in data('capital'): caps.setdefault(r['l'], r)
     extra = {'Jerusalem': 'Asia', 'Tel Aviv': '', 'Taipei': 'Asia', 'Pristina': 'Europe', 'Ramallah': '', 'Sucre': 'South America', 'Copenhagen': 'Europe', 'Amsterdam': 'Europe', 'Dublin': 'Europe', 'Pretoria': 'Africa', 'Cape Town': 'Africa', 'Bloemfontein': 'Africa'}
     for n, x in extra.items():
-        if x: caps.setdefault(n, {'l': n, 'n': 200, 'a': [], 'x': x})
-    caps.pop('City of Brussels', None); caps.setdefault('Brussels', {'l': 'Brussels', 'n': 230, 'a': [], 'x': 'Europe'})
+        if x: caps.setdefault(n, {'l': n, 'n': fam(n), 'a': [], 'x': x})
+    caps.pop('City of Brussels', None); caps.setdefault('Brussels', {'l': 'Brussels', 'n': fam('Brussels'), 'a': [], 'x': 'Europe'})
     cr = sorted(caps.values(), key=lambda r: -r['n']); cap = lambda f: [names(r) for r in cr if f(r)]
     ranked('capital', 'Name the capital city of any country', cap(lambda r: 1), 'Ouagadougou', 'Paris,London,Rome,Berlin,Madrid,Tokyo,Beijing,Moscow,Washington D.C.,Ottawa,Mexico City')
     ranked('cap-africa', 'Name a capital city in Africa', cap(lambda r: 'Africa' in r['x']), 'Antananarivo', 'Cairo,Nairobi,Cape Town')
@@ -205,13 +273,14 @@ def mixed():
     ranked('pokemon', 'Name a Pokémon', [names(r) for r in data('pokemon') if not mega.search(r['l'])], 'Dunsparce', 'Pikachu,Charizard,Charmander,Bulbasaur,Squirtle,Eevee,Mewtwo,Jigglypuff,Snorlax,Gengar,Mew')
     ranked('programming', 'Name a programming language', [names(r, r' (programming )?language$') for r in data('programming')] + [['Scratch'], ['HTML'], ['CSS'], ['Assembly']], 'Brainfuck', 'Python,JavaScript,Java,C++,C,HTML,Scratch,C#')
     ranked('airline', 'Name an airline', [names(r, r' (airlines|airways|air lines|air)$') for r in data('airline')], 'Pan Am', 'Delta Air Lines,American Airlines,United Airlines,Southwest Airlines,Spirit Airlines,JetBlue,Emirates,British Airways,Ryanair')
-    films = data('film'); FT = 'Titanic,Avatar,Frozen,The Lion King,Shrek,Toy Story,Jaws,Star Wars,Avengers: Endgame,Barbie,Jurassic Park,The Godfather'
+    FT = 'Titanic,Avatar,Frozen,The Lion King,Shrek,Toy Story,Jaws,Star Wars,Avengers: Endgame,Barbie,Jurassic Park,The Godfather'
     FX = [[x, *a.split('=')] for x, a in (('Avengers: Endgame', 'Endgame=The Avengers=Avengers'), ('Star Wars', 'A New Hope'), ('Barbie', 'Barbie movie'), ('Shrek', 'Shrek 1'), ('Jaws', 'Jaws movie'), ('Cars', ''), ('Minions', 'Despicable Me'), ('Home Alone', ''), ('Elf', ''), ('Mean Girls', ''), ('Clueless', ''), ('Superbad', ''), ('Step Brothers', ''), ('Dodgeball', ''), ('Ghostbusters', ''), ('Top Gun', 'Top Gun Maverick'), ('Rocky', ''), ('Creed', ''), ('Holes', ''), ('The Sandlot', ''), ('Space Jam', ''), ('The Goonies', ''), ('Napoleon Dynamite', ''), ('Wicked', ''), ('The Super Mario Bros. Movie', 'Mario=Super Mario Bros Movie'), ('A Minecraft Movie', 'Minecraft'), ('Oppenheimer', ''), ('Kpop Demon Hunters', ''), ('Harry Potter and the Goblet of Fire', 'Goblet of Fire'), ('Harry Potter and the Chamber of Secrets', 'Chamber of Secrets'), ('Harry Potter', "Harry Potter and the Sorcerer's Stone"), ('Smile', ''), ('Five Nights at Freddys', 'FNAF'), ('The Conjuring', ''), ('It', ''), ('Us', ''), ('Get Out', ''), ('Nope', ''), ('Hereditary', ''), ('Coraline', ''), ('Matilda', ''), ('Hook', ''), ('Big', ''), ('Splash', ''), ('Speed', ''), ('Airplane!', ''), ('Sharknado', ''), ('The Room', ''))]
-    fr = [names(r, r'^.*?: ') for r in films] + [[y for y in x if y] for x in FX]
+    both = lambda set_, suffix='': [f for _, f in sorted([(r['n'], names(r, suffix)) for r in data(set_)] + [(n, f) for n, f in more(set_) if n > 1], key=lambda x: -x[0])]
+    fr = both('film', r'^.*?: ') + [[y for y in x if y] for x in FX]
     ranked('film', 'Name a movie', fr, 'Sharknado', FT)
     ranked('film-one', 'Name a movie with a one-word title', [r for r in fr if ' ' not in r[0]], 'Koyaanisqatsi', 'Titanic,Avatar,Frozen,Shrek,Jaws,Cars,Barbie,Inception')
     ranked('film-the', 'Name a movie that starts with "The"', [r for r in fr if r[0].startswith('The ')], 'The Room', 'The Lion King,The Godfather,The Matrix,The Conjuring')
-    tv = [names(r) for r in data('tv')] + [[x] for x in "Grey's Anatomy,Euphoria,Outer Banks,Gilmore Girls,The Vampire Diaries,Riverdale,Cobra Kai,Wednesday,Bridgerton,The Bachelor,Love Island,Survivor,American Idol,Jeopardy!,Wheel of Fortune,The Voice,Impractical Jokers,Full House,iCarly,Victorious,Drake & Josh,Good Luck Charlie,Shameless,Suits,The Summer I Turned Pretty,Heartstopper,Arcane,Severance,The Last of Us,Peaky Blinders,Bluey,Law & Order,Criminal Minds,NCIS,CSI,Yellowstone,The Bear,Succession,Ted Lasso,MythBusters,Shark Tank,Hell's Kitchen,MasterChef,The Great British Bake Off,Bake Off,Top Gear,Blue Peter,EastEnders,Coronation Street,Emmerdale,Hollyoaks,Neighbours,Antiques Roadshow,Ow My Balls,Storage Wars,Pawn Stars,Ice Road Truckers,Deadliest Catch,Dance Moms,Toddlers & Tiaras,Keeping Up with the Kardashians,Jersey Shore,The Real Housewives,Big Brother,The Amazing Race,Wipeout,American Ninja Warrior,Total Drama,Catfish".split(',') if x != 'Ow My Balls']
+    tv = both('tv') + [[x] for x in "Grey's Anatomy,Euphoria,Outer Banks,Gilmore Girls,The Vampire Diaries,Riverdale,Cobra Kai,Wednesday,Bridgerton,The Bachelor,Love Island,Survivor,American Idol,Jeopardy!,Wheel of Fortune,The Voice,Impractical Jokers,Full House,iCarly,Victorious,Drake & Josh,Good Luck Charlie,Shameless,Suits,The Summer I Turned Pretty,Heartstopper,Arcane,Severance,The Last of Us,Peaky Blinders,Bluey,Law & Order,Criminal Minds,NCIS,CSI,Yellowstone,The Bear,Succession,Ted Lasso,MythBusters,Shark Tank,Hell's Kitchen,MasterChef,The Great British Bake Off,Bake Off,Top Gear,Blue Peter,EastEnders,Coronation Street,Emmerdale,Hollyoaks,Neighbours,Antiques Roadshow,Ow My Balls,Storage Wars,Pawn Stars,Ice Road Truckers,Deadliest Catch,Dance Moms,Toddlers & Tiaras,Keeping Up with the Kardashians,Jersey Shore,The Real Housewives,Big Brother,The Amazing Race,Wipeout,American Ninja Warrior,Total Drama,Catfish".split(',') if x != 'Ow My Balls']
     ranked('tv', 'Name a TV show', tv, 'Twin Peaks', "Friends,The Office,Stranger Things,Breaking Bad,Game of Thrones,The Simpsons,SpongeBob SquarePants,Squid Game,The Walking Dead,Grey's Anatomy")
     ranked('tv-one', 'Name a TV show with a one-word title', [r for r in tv if ' ' not in r[0]], 'Firefly', 'Friends,Euphoria,Survivor,Wednesday,Bluey')
     an = [names(r) for r in data('anime')] + [[x] for x in "Naruto,One Piece,Demon Slayer,Attack on Titan,My Hero Academia,Jujutsu Kaisen,Death Note,Dragon Ball,Hunter x Hunter,Bleach,One-Punch Man,Haikyu!!,Tokyo Ghoul,Fullmetal Alchemist,Sailor Moon,Spy x Family,Chainsaw Man,Blue Lock,Black Clover,Fairy Tail,JoJo's Bizarre Adventure,Mob Psycho 100,Vinland Saga,Steins;Gate,Code Geass,Assassination Classroom,Solo Leveling,Frieren,Dandadan,Oshi no Ko,Kaiju No. 8,Kill la Kill,Soul Eater,Inuyasha,Yu-Gi-Oh!,Beyblade,Your Lie in April,Toradora!,Horimiya,Fruits Basket,Ouran High School Host Club,Monster,Samurai Champloo,Trigun,Hellsing,Berserk,Gintama,Dr. Stone,The Promised Neverland,Mushoku Tensei,Re:Zero,Konosuba,Overlord,No Game No Life,Food Wars!,Baki,Kengan Ashura,Hajime no Ippo,Slam Dunk,Astro Boy,Speed Racer,Doraemon,Crayon Shin-chan,Detective Conan,Lupin the Third,Gundam,Spirited Away,My Neighbor Totoro,Princess Mononoke,Howl's Moving Castle,Kiki's Delivery Service,Ponyo,Your Name,Akira,Ghost in the Shell,Perfect Blue,Paprika,Boku no Pico,Pop Team Epic,Nichijou,Azumanga Daioh,Lucky Star,K-On!".split(',')]
@@ -237,11 +306,14 @@ def words():
     for line in (CACHE / 'counts.txt').read_text().splitlines():
         w, n = line.split('\t'); freq[w] = int(n)
     W = sorted((w for w in (CACHE / 'enable.txt').read_text().split() if len(w) > 1), key=lambda w: -freq.get(w, 0))
-    S = set(W)
+    old = set(W); newer = sorted(set(json.loads((CACHE / 'more/lemmas.json').read_text())) - old, key=lambda w: -freq.get(w, 0))
     def w(id, text, test, gem):
         rows = [[x] for x in W if test(x)]
         assert [gem] in rows, f'{id}: gem {gem} fails its own rule'
         ranked(id, text, rows, gem)
+        p = PROMPTS[-1]; high = min(freq.get(norm(r[1]), 0) for r in p.rows if r[0] in 'BG')
+        for x in newer:
+            if test(x): p.add('G' if freq.get(x, 0) > high * 4 else 'M', [x])
     ends = lambda e: lambda x: x.endswith(e) and x != e
     starts = lambda e: lambda x: x.startswith(e) and x != e
     for e, gem in (('ology', 'zymology'), ('ism', 'solipsism'), ('ium', 'vivarium'), ('que', 'arabesque'), ('oo', 'didgeridoo'), ('ough', 'chough'), ('ful', 'mirthful'), ('less', 'feckless'), ('cide', 'regicide'), ('cracy', 'gerontocracy'), ('dom', 'fiefdom'), ('ship', 'one-upmanship'), ('ette', 'marionette'), ('ight', 'eyebright'), ('tion', 'defenestration'), ('ist', 'contortionist')):
@@ -263,7 +335,7 @@ def words():
     w('w-long', 'Name a word with 12 or more letters that starts with S', lambda x: x[0] == 's' and len(x) >= 12, 'somnambulist')
 
 if __name__ == '__main__':
-    hand(); geo(); mixed(); words()
+    hand(); places = True; geo(); places = False; mixed(); words()
     bad = []
     ids = [p.id for p in PROMPTS]
     if len(ids) != len(set(ids)): bad.append('repeated ids: ' + str({i for i in ids if ids.count(i) > 1}))
@@ -273,9 +345,20 @@ if __name__ == '__main__':
         if c['D'] != 1: bad.append(f'{p.id}: {c["D"]} one-in-a-Drillion answers')
         if len(p.rows) < 11 or c['T'] < 2: bad.append(f'{p.id}: too few answers {c}')
         if re.search(r'\b(game|play)', p.text, re.I): bad.append(f'{p.id}: wording')
-    out = [{'id': p.id, 'q': p.text, 'a': {t: '|'.join('='.join([r[1].replace('|', ' ').replace('=', ' '), *r[2]]) for r in p.rows if r[0] == t) for t in TIERS if any(r[0] == t for r in p.rows)}} for p in PROMPTS]
-    print(len(out), 'prompts,', sum(len(p.rows) for p in PROMPTS), 'answers')
+    for p in PROMPTS:
+        if p.id in SURNAMES:  # "Messi" is enough: it means the best known one
+            for t in 'DTBGM':
+                for r in p.rows:
+                    k = norm(r[1]).split(' ')[-1]
+                    if r[0] == t and ' ' in r[1] and len(k) > 2 and k not in p.seen and not SLURS.search(k): p.seen[k] = r[1]; r[2].append(k)
+    show = lambda p, t: '|'.join('='.join([r[1].replace('|', ' ').replace('=', ' '), *r[2]]) for r in p.rows if r[0] == t)
+    print(len(PROMPTS), 'prompts,', sum(len(p.rows) for p in PROMPTS), 'answers,', sum(len(r[2]) for p in PROMPTS for r in p.rows), 'other names')
     if bad: sys.exit('PROBLEMS\n ' + '\n '.join(bad))
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text('window.DRILLION_DATA=' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
-    print(OUT, OUT.stat().st_size // 1024, 'KB')
+    J = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':'))
+    (OUT.parent / 'lists').mkdir(parents=True, exist_ok=True)
+    OUT.write_text('window.DRILLION_LISTS={};window.DRILLION_DATA=' + J([{'id': p.id, 'q': p.text, 'd': next(r[1] for r in p.rows if r[0] == 'D')} for p in PROMPTS]) + ';\n')
+    size = 0
+    for p in PROMPTS:
+        f = OUT.parent / f'lists/{p.id}.js'
+        f.write_text(f'DRILLION_LISTS[{J(p.id)}]=' + J({t: show(p, t) for t in TIERS if show(p, t)}) + ';\n'); size += f.stat().st_size
+    print(OUT.parent, size // 1024, 'KB of lists')

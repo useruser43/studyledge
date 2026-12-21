@@ -1,6 +1,6 @@
 ---
 // One card on the Break Room shelf: a square app-style icon (public/icons/,
-// made by scripts/make-icons.py). The name shows on hover.
+// made by scripts/make-icons.py). The name is always shown underneath.
 import { games, type Game } from '../data/games';
 import { url } from '../lib/url';
 import { room } from '../data/room';
@@ -13,12 +13,12 @@ interface Props { game: Game; big?: number }
 const { game, big } = Astro.props;
 const isBig = big !== undefined;
 
-// "New" badge: added in the last 14 days (checked at build time), but never
+// "New" badge: added in the last 7 days (checked at build time), but never
 // for the very first batch, so the launch shelf isn't all "New".
 const firstBatch = games.reduce((min, g) => (g.added < min ? g.added : min), game.added);
 const isNew =
   game.added > firstBatch &&
-  Date.now() - new Date(game.added).getTime() < 14 * 24 * 60 * 60 * 1000;
+  Date.now() - new Date(game.added).getTime() < 7 * 24 * 60 * 60 * 1000;
 ---
 <a
   class:list={['tile', { 'tile--big': isBig, 'tile--right': isBig && big % 2 === 1 }]}
@@ -34,7 +34,6 @@ const isNew =
 >
   <span class="tile__pic">
     <img class="tile__img" src={url(isBig ? `/icons/big/${game.slug}.webp` : `/icons/${game.slug}.webp`)} data-icon={url(`/icons/${game.slug}.webp`)} data-icon-big={url(`/icons/big/${game.slug}.webp`)} alt="" width="256" height="256" loading={isBig ? 'eager' : 'lazy'} decoding="async" />
-    {isNew && <span class="tile__badge">New</span>}
   </span>
-  <span class="tile__name">{game.name}</span>
+  <span class="tile__label"><span class="tile__name">{game.name}</span>{isNew && <span class="tile__badge">New</span>}</span>
 </a>

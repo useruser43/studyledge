@@ -38,7 +38,7 @@ const measure = (page) => page.evaluate(() => {
   const small = [...grid.querySelectorAll(':scope > .tile:not(.tile--big)')].filter((t) => t.offsetParent).map(box);
   const big = [...grid.querySelectorAll(':scope > .tile--big')].map((t) => ({
     slug: t.dataset.slug, k: Number(t.dataset.big), rank: t.querySelector('.tile__rank')?.textContent ?? null,
-    src: t.querySelector('.tile__img').getAttribute('src'), ...box(t),
+    src: t.querySelector('.tile__img').getAttribute('src'), pic: box(t.querySelector('.tile__pic')), ...box(t),
   })).sort((a, b) => a.k - b.k);
   return { g: { l: g.left, r: g.right, b: g.bottom + scrollY }, small, big, topRow: /Top this week/.test(document.body.textContent) };
 });
@@ -58,7 +58,7 @@ for (const [label, width, height] of [['laptop', 1366, 800], ['wide', 1920, 1080
   ok(`${label}: under 10 opens isn't big; fillers have no rank`, !m.big.some((b) => b.slug === '2048' && b.rank) && m.big.slice(3).every((b) => b.rank === null), JSON.stringify(m.big.map((b) => [b.slug, b.rank])));
   ok(`${label}: sharp icons`, m.big.every((b) => b.src.includes('/icons/big/')));
   const tile = m.small[0];
-  ok(`${label}: 2x2 size`, m.big.every((b) => Math.abs(b.w - (b.h)) < 2 && b.w > tile.w * 2 && b.w < tile.w * 2 + 30), JSON.stringify({ big: m.big[0] && [m.big[0].w, m.big[0].h], small: [tile.w, tile.h] }));
+  ok(`${label}: 2x2 size`, m.big.every((b) => Math.abs(b.pic.w - b.pic.h) < 2 && b.h > b.pic.h + 15 && b.w > tile.w * 2 && b.w < tile.w * 2 + 30), JSON.stringify({ big: m.big[0] && [m.big[0].w, m.big[0].h], small: [tile.w, tile.h] }));
   ok(`${label}: zig-zag on the edges`, m.big.every((b) => (b.k % 2 === 0 ? Math.abs(b.l - m.g.l) < 2 : Math.abs(b.r - m.g.r) < 2)), JSON.stringify(m.big.map((b) => [b.k, Math.round(b.l - m.g.l), Math.round(m.g.r - b.r)])));
   ok(`${label}: going down the shelf`, m.big.every((b, i) => i === 0 || b.t > m.big[i - 1].t) && m.big[0].t - m.small[0].t < 5, JSON.stringify(m.big.map((b) => Math.round(b.t))));
   ok(`${label}: last one inside the shelf`, m.big[5].b <= m.g.b + 1);

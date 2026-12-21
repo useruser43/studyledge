@@ -25,6 +25,7 @@ async function open(w, h) {
   page.on('request', (r) => {
     const u = r.url();
     if (u.startsWith(FILES)) {
+      if (/lists\/country\d+\.js/.test(u)) return r.respond({ status: 200, contentType: TYPES.js, body: '' }); // the copies below
       const f = DIR + decodeURIComponent(new URL(u).pathname.slice(1));
       return fs.existsSync(f) && fs.statSync(f).isFile() ? r.respond({ status: 200, contentType: TYPES[f.split('.').pop()] ?? 'application/octet-stream', body: fs.readFileSync(f) }) : r.respond({ status: 404, body: '' });
     }
@@ -41,7 +42,7 @@ const type = (f, v) => f.evaluate((t) => { document.getElementById('answer').val
 const fits = (f) => f.evaluate(() => { const u = document.getElementById('ui'); return u.scrollHeight <= u.clientHeight + 1 && u.scrollWidth <= u.clientWidth + 1; });
 const shot = (page, n) => shots && page.screenshot({ path: `${shots}/${n}.png` });
 // The first answer of a tier for the prompt on screen.
-const answer = (f, tier) => f.evaluate((t) => { const q = document.getElementById('prompt').textContent, p = window.DRILLION_DATA.find((x) => x.q === q); return p.a[t].split('|')[0].split('=')[0]; }, tier);
+const answer = (f, tier) => f.evaluate((t) => { const q = document.getElementById('prompt').textContent, p = window.DRILLION_DATA.find((x) => x.q === q); return window.DRILLION_LISTS[p.id][t].split('|')[0].split('=')[0]; }, tier);
 
 {
   const { page, f } = await open(1366, 768);
@@ -80,8 +81,12 @@ const answer = (f, tier) => f.evaluate((t) => { const q = document.getElementByI
 {
   // Phone size, the clock running out, and "Did you mean".
   const { page, f } = await open(390, 760);
-  await f.evaluate(() => { const p = window.DRILLION_DATA.find((x) => x.id === 'country'); window.DRILLION_DATA.splice(0, window.DRILLION_DATA.length, ...Array.from({ length: 210 }, (_, i) => ({ ...p, id: 'country' + i }))); });
-  await click(f, 'endless'); await wait(200);
+  await f.evaluate(async () => {
+    await new Promise((done) => { const s = document.createElement('script'); s.src = 'lists/country.js?v=test'; s.onload = done; document.head.append(s); });
+    const p = window.DRILLION_DATA.find((x) => x.id === 'country');
+    for (let i = 0; i < 210; i++) window.DRILLION_LISTS['country' + i] = window.DRILLION_LISTS.country;
+    window.DRILLION_DATA.splice(0, window.DRILLION_DATA.length, ...Array.from({ length: 210 }, (_, i) => ({ ...p, id: 'country' + i }))); });
+  await click(f, 'endless'); await wait(400);
   ok('phone: prompt fits sideways', await f.evaluate(() => document.getElementById('ui').scrollWidth <= innerWidth));
   await type(f, 'iram'); await wait(150); await shot(page, 'ui-maybe');
   ok('"Did you mean" offers Iran and Iraq', /Did you mean/.test(await text(f, 'hint')) && /Iran\?/.test(await text(f, 'hint')) && /Iraq\?/.test(await text(f, 'hint')), await text(f, 'hint'));

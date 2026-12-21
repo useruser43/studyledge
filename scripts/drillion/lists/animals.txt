@@ -59,6 +59,10 @@ G: whine, whimper, grunt, trumpet, squeal, yip, yelp, chatter, click, sing, snar
 M: bay, caterwaul, nicker, bugle, chuff, drum, mew, pip, stridulate, chuckle, chortle, laugh, gibber, grumble, bell, boom, blow, bleep, twitter, churr, clang, rumble, lowing, yap, wail, yowl, twit twoo=tu-whit tu-whoo, gekker, jug-jug, pant-hoot, wahoo, rasp, dook, wheek, brux, chirr, cronk, yaffle, blather
 F: ring-ding-ding-ding-dingeringeding, moo moo i'm a goat, e-i-e-i-o
 D: blaterate
+B: pop
+G: moo, baa, oink, neigh, whinny, bray=hee-haw, bleat, cluck, cock-a-doodle-doo, gobble, quack, honk, coo, tweet=chirp, squawk, caw, hoot=twit twoo, screech, warble, trill, cheep, peep, hiss, rattle, croak, ribbit, growl, snarl, howl, bark, woof, arf, ruff, yip, yelp, whimper, whine, meow=miaow, purr, yowl, roar, grunt, snort, squeal, squeak, chitter, chatter, buzz, hum, click, whistle, trumpet, bellow, low, bugle, whoop, gibber, laugh=cackle, scream, pant, thump, drumming, eek, tick, clack, boom, sing, wail, crow, pipe, twitter, gaggle, wheek, dook, bleep, burble, gurgle, sniff, snuffle, wahoo
+M: chuffle, blat, ooh ooh aah aah, ululate, chirrup, hoo, honk honk, squeak squeak, nyan, waka waka, tsk
+
 # dinosaur | Name a dinosaur or prehistoric creature
 T: t. rex=t-rex=trex=t rex=tyrannosaurus rex=tyrannosaurus, triceratops, stegosaurus, velociraptor=raptor, pterodactyl, brachiosaurus, woolly mammoth=mammoth=wooly mammoth, megalodon
 B: brontosaurus, spinosaurus, ankylosaurus, diplodocus, long neck=longneck, allosaurus, dilophosaurus, saber-toothed tiger=sabertooth=saber tooth tiger=smilodon, pachycephalosaurus, indominus rex, parasaurolophus, mosasaurus, pteranodon, giganotosaurus, apatosaurus, dodo

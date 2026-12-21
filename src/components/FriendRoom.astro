@@ -89,7 +89,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       btn.type = 'button';
       btn.className = 'secondary-button friends-btn';
       btn.setAttribute('aria-expanded', 'false');
-      btn.innerHTML = '<span aria-hidden="true">👥</span> Friends<span class="friends-btn__n" data-f-unread hidden></span>';
+      btn.innerHTML = '<i class="i i-people" aria-hidden="true"></i> Friends<span class="friends-btn__n" data-f-unread hidden></span>';
       append ? actions.append(btn) : actions.prepend(btn);
       const unread = btn.querySelector('[data-f-unread]');
       let unseen = 0;
