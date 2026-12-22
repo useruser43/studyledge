@@ -1,6 +1,6 @@
 # Weekly briefing runbook
 
-The weekly scheduled Claude task follows this file exactly. It runs in a fresh clone of `useruser43/studyshelf` (branch `main`). It is given:
+The weekly scheduled Claude task follows this file exactly. It runs in a fresh clone of `useruser43/studyledge` (branch `main`). It is given:
 - `API_BASE`: `https://studyledge.com`
 - `ADMIN_KEY`: the admin key. Never write it into the repo, a commit or the briefing.
 
@@ -79,7 +79,7 @@ Plain text, short, in this order:
 0. **Friend room reports (only if any):** first, before anything else: how many, each room's code and the reported lines quoted as plain text. Never close a room or act on a report yourself; the owner decides (`POST /api/x/resolve {c, action: closed | dismissed}`).
 1. **This week:** total opens this week vs last week (± %), all-time total.
 2. **Top 10 this week:** name and opens (from `bySlug`, sorted by `week`).
-3. **Fixed:** each title, what was wrong, what changed, the commit link (`https://github.com/useruser43/studyshelf/commit/<sha>`).
+3. **Fixed:** each title, what was wrong, what changed, the commit link (`https://github.com/useruser43/studyledge/commit/<sha>`).
 4. **Hidden:** each title and why. To undo: delete its line from `src/data/hidden.ts`.
 5. **Couldn't handle / checks failed:** anything left as is, with the reason.
 6. **Watch list:** titles with 1–2 reporters, with their notes.

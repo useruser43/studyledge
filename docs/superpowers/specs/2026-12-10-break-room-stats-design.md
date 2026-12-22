@@ -37,7 +37,7 @@ can't, and sends the owner a briefing they read in the Claude mobile app.
 ## Constraints
 
 - The site is Astro 7, built to static `dist/`, served by Cloudflare Workers static assets (`wrangler.jsonc`, Worker name `studyledge`). Every push to `main` deploys through Workers Builds.
-- The repo `useruser43/studyshelf` is public. Secrets never go in the repo.
+- The repo `useruser43/studyledge` is public. Secrets never go in the repo.
 - The Break Room lives at `/<room>/`, with `room` in `src/data/room.ts`. Title pages are `/<room>/<slug>/` (`src/pages/[room]/[slug].astro`) and the shelf is `src/pages/[room]/index.astro`.
 - Titles come from `src/data/flash-games.ts` (Flash) and `src/data/html-titles.ts` (HTML5), merged in `src/data/games.ts`.
 - Cloudflare free plan: D1 (5 GB, 5M reads and 100k writes a day) and Workers (100k requests a day) are far above current traffic.
