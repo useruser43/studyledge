@@ -1,10 +1,12 @@
 ---
 // Adsterra native banner. Use at most once per page (its container id is unique).
-// Dev-only placeholder like AdBanner. Runs inside a sandboxed frame like AdBanner.
+// Dev-only placeholder like AdBanner. Runs inside a sandboxed frame like AdBanner, except with `direct`
+// (title pages, see ads.nativeDirect): then it runs loose on the page, but never while this browser is in a
+// friend room, where it could read the chat. Rooms get the framed unit.
 import { ads } from '../data/site';
 
-interface Props { class?: string }
-const { class: extra = '' } = Astro.props;
+interface Props { class?: string; direct?: boolean }
+const { class: extra = '', direct = false } = Astro.props;
 const dev = import.meta.env.DEV;
 ---
 <section
@@ -19,7 +21,7 @@ const dev = import.meta.env.DEV;
   </div>
 </section>
 
-<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, native: ads.native, frame: ads.frame, frameOrigin: ads.frameOrigin } }}>
+<script is:inline define:vars={{ ads: { enabledHosts: ads.enabledHosts, skipTimeZones: ads.skipTimeZones, native: ads.native, frame: ads.frame, frameOrigin: ads.frameOrigin }, directKey: direct ? ads.nativeDirect : '' }}>
   (function () {
     if (!ads.enabledHosts.includes(location.hostname)) return;
     try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
@@ -28,6 +30,22 @@ const dev = import.meta.env.DEV;
     slot.hidden = false;
     // Folded shut (but still loading) until the ad draws something.
     slot.classList.add('ad-slot--waiting');
+    // Same check as load() in FriendRoom.astro.
+    const inRoom = () => { try { const r = JSON.parse(localStorage.getItem('sl-room') || 'null'); return !!r && r.expires > Date.now(); } catch { return false; } };
+    // Tells FriendRoom.astro to reload the page without loose ads before a room opens.
+    if (directKey && !inRoom()) window.__slSocialBar = true;
+    function loadDirect(host) {
+      const box = document.createElement('div');
+      box.id = 'container-' + directKey;
+      box.className = 'native-ad__direct';
+      host.prepend(box);
+      new ResizeObserver(() => { if (box.offsetHeight > 20) slot.classList.remove('ad-slot--waiting'); }).observe(box);
+      const s = document.createElement('script');
+      s.async = true;
+      s.setAttribute('data-cfasync', 'false');
+      s.src = 'https://bauval.org/21/' + directKey;
+      host.appendChild(s);
+    }
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
     frame.title = 'Sponsored';
@@ -46,7 +64,9 @@ const dev = import.meta.env.DEV;
     const io = new IntersectionObserver((seen) => {
       if (!seen.some((x) => x.isIntersecting)) return;
       io.disconnect();
-      slot.querySelector('.native-ad__host').prepend(frame);
+      const host = slot.querySelector('.native-ad__host');
+      if (directKey && window.__slSocialBar && !inRoom()) loadDirect(host);
+      else host.prepend(frame);
     }, { rootMargin: '400px 0px' });
     io.observe(slot);
   })();

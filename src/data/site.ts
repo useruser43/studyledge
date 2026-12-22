@@ -9,7 +9,7 @@ export const site = {
 };
 
 // Adsterra units, all for studyledge.com (native 2026-12-10, banners 2026-12-11).
-// Every unit except the Social Bar runs inside a sandboxed frame (storage/ad/frame.html, served from R2 as ads.frame below; used by
+// Every unit except the Social Bar and nativeDirect runs inside a sandboxed frame (storage/ad/frame.html, served from R2 as ads.frame below; used by
 // AdBanner, NativeAd and AdRails) so an ad can
 // never cover, redirect or pop up over the page; only a click opens a new tab.
 // Ads only load on these hostnames, so local dev and preview URLs never show ads
@@ -43,4 +43,8 @@ export const ads = {
     src: 'https://bauval.org/21/e97044606f36f5ee610236a00d883942',
     container: 'container-e97044606f36f5ee610236a00d883942',
   },
+  // Test since 2026-12-21 (owner's go-ahead): title pages load this studyledge.com native unit straight on the
+  // page, to see if the frame is why CPM is near $0. Same risk as the Social Bar: if that is ever switched off
+  // for safety, set this to '' too (title pages then use the framed `native` unit above).
+  nativeDirect: '3c343823404d9e83a87c7c149d72b8b4',
 };

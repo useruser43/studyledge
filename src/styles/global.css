@@ -178,6 +178,8 @@ button { cursor: pointer; }
 .native-ad--top { margin: 0 0 12px; padding: 8px 10px 10px; }
 .native-ad__host { display: flex; justify-content: center; align-items: flex-start; width: min(100%, 760px); min-height: 90px; }
 .native-ad__host > div { max-width: 100%; }
+.native-ad__direct { width: 100%; }
+.native-ad__direct a { color: inherit; text-decoration: none; }
 /* Dev-only placeholders (npm run dev), so ad positions are visible locally. */
 .ad-slot--preview .ad-slot__unit, .ad-slot--preview .native-ad__host { display: grid; place-items: center; }
 .ad-slot--preview .ad-slot__unit { width: min(728px, 100%); height: 90px; }

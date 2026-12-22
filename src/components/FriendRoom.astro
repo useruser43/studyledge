@@ -263,8 +263,8 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
 
       function connect(r) {
         save(r);
-        // The Social Bar ad runs loose on the page and could read the chat. It
-        // can't be unloaded, so reload without it (SocialBar.astro skips rooms).
+        // Loose ads (Social Bar, the direct native ad) could read the chat. They
+        // can't be unloaded, so reload without them (both skip rooms).
         if (window.__slSocialBar) {
           if (!load()) { status.textContent = 'This browser can’t keep a room open. Check that site storage is allowed and the clock is right.'; return; }
           try { sessionStorage.setItem('sl-room-open', '1'); } catch {}
