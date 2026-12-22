@@ -28,11 +28,22 @@
   // Only plain file names from flash/files/ are allowed.
   if (!/^[a-z0-9][a-z0-9._-]*\.swf$/i.test(swf)) return fail('Not found.');
 
+  // These files pin themselves to their original size and would sit small in
+  // the middle of the frame and Fullscreen. Ruffle scales them up instead.
+  var FORCE_SCALE = [
+    'free-rider-2',
+    'red-ball-4-volume-1',
+    'red-ball-4-volume-2',
+    'red-ball-4-volume-3',
+  ];
+
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
     autoplay: 'on',
     unmuteOverlay: 'hidden',
     letterbox: 'on',
+    scale: 'showAll',
+    forceScale: FORCE_SCALE.indexOf(swf.replace(/\.swf$/i, '')) !== -1,
     splashScreen: true,
     contextMenu: 'rightClickOnly',
     showSwfDownload: false,

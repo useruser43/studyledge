@@ -46,4 +46,5 @@ node scripts/tests/big-tiles.mjs http://localhost:8787  # shelf big tiles (fresh
 node scripts/tests/drillion.mjs                         # Drillion: autocorrect, "Did you mean", answer lists, 30 days without repeats (no server needed)
 node scripts/tests/drillion-ui.mjs http://localhost:8787 # Drillion in its title page: whole daily, reload, Infinite, phone size, time running out
 node scripts/tests/fullscreen-scan.mjs [slug ...]       # every HTML5 title in ~/Documents/studyledge-files: helper present, follows fullscreen (ok) or gets zoomed (scale)
+node scripts/tests/flash-fullscreen.mjs <outdir> <slug> # Flash titles: pictures at normal size and in real Fullscreen (needs astro preview, see its top). Small in the middle? Add the slug to FORCE_SCALE in public/flash/viewer.js
 ```
