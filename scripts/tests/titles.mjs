@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const ROOM = fs.readFileSync(new URL('../../src/data/room.ts', import.meta.url), 'utf8').match(/room = '([0-9a-f]+)'/)[1];
 const ROOT = process.argv[2], B = 'http://localhost:8088/studyledge';
 const slugs = process.argv[3] ? process.argv[3].split(",") : fs.readdirSync(`${ROOT}/studyledge/${ROOM}`).filter((s) => s !== "index.html");
-const b = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true });
+const b = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' }, browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true });
 const res = {}, blockedExternal = new Map(), bad = [];
 async function run(slug) {
   const p = await b.newPage(); const msgs = [];

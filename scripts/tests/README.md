@@ -3,6 +3,8 @@
 Real-browser checks (Firefox, headless) of a production build, served the way
 GitHub Pages serves it (under /studyledge/).
 
+Every test browser starts muted (`media.volume_scale` `0.0`); keep that in any new script.
+
 ```bash
 # one-time: the test driver (not a site dependency)
 npm i --no-save puppeteer-core

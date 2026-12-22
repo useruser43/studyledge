@@ -113,12 +113,18 @@ const rows: Row[] = [
   ['wordle', 'Wordle', 'Board', 'Guess the five-letter word in six tries, as often as you like.'],
 ];
 
+// Browsers keep a title's files for a day. After fixing one that's already live,
+// put a new date here so everyone gets the new version straight away.
+const fixedOn: Record<string, string> = {
+  '2048': '20261222', celeste: '20261222', chess: '20261222', 'madalin-stunt-cars': '20261222', wordle: '20261222',
+};
+
 export const htmlTitles: Game[] = rows.map(([slug, name, category, description]) => ({
   slug,
   name,
   description,
   category,
-  embed: inStorage.has(slug) ? `${filesHost}/apps/${slug}/index.html` : `/apps/${slug}/`,
+  embed: inStorage.has(slug) ? `${filesHost}/apps/${slug}/index.html${fixedOn[slug] ? `?v=${fixedOn[slug]}` : ''}` : `/apps/${slug}/`,
   image: imageFor(slug),
   color: colorFor(slug),
   emoji: emojiFor[category],

@@ -12,7 +12,7 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=
 let failed = 0;
 const ok = (n, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + i}`); if (!c) failed++; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
+const browser = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' }, browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
 const errors = [], sent = [];
 async function open(w, h) {
   const page = await (await browser.createBrowserContext()).newPage();

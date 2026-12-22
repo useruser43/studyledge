@@ -15,7 +15,7 @@ const ok = (name, cond, info = '') => { console.log(`${cond ? 'PASS' : 'FAIL'} $
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const localDay = (offset = 0) => { const d = new Date(Date.now() + offset * 86400000); return d.toLocaleDateString('en-CA'); };
 
-const browser = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
+const browser = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' }, browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 900 });
 const errors = [];

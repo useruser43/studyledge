@@ -14,7 +14,7 @@ sets the page <title> to <Name>. It also adds our small helper (SHIM below, firs
 <head>; see add_shim). Then check the title in a browser: anything
 it still loads from another host shows up in the Network tab.
 """
-import html, pathlib, re, sys
+import html, json, pathlib, re, sys
 
 BAD = (r'googletagmanager|googlesyndication|google-analytics|onesignal|arc\.io|adinplay|igroutka|'
        r'goatcounter|gz-associates|hm\.baidu|wgplayer|statcounter|histats|mc\.yandex|adsbygoogle|'
@@ -93,6 +93,49 @@ def add_shim(folder: pathlib.Path) -> bool:
     return True
 
 
+# Fit helper, only for titles built as a plain page of fixed size (no canvas
+# that follows the frame): 2048, Chess, Wordle (2026-12-22). It scales one
+# element to the largest size that fits the frame, windowed and in fullscreen,
+# and again whenever its content changes size. "widths" lists layout widths to
+# choose from (the one that ends up biggest wins); empty = the element's own.
+# Pages much taller than the frame stop shrinking at 0.4 and scroll instead.
+FIT_JS = (
+    '(function(){var W=%(widths)s,S=%(target)s,el;function fit(){'
+    'el=el||document.querySelector(S);var w=innerWidth,h=innerHeight,b=null;if(!el||!w||!h)return;'
+    '(W.length?W:[0]).forEach(function(c){if(c)el.style.width=c+"px";'
+    'var x=Math.max(el.offsetWidth,el.scrollWidth),y=Math.max(el.offsetHeight,el.scrollHeight),k=Math.min(w/x,h/y)*.997;'
+    'if(x&&y&&(!b||k>b.k))b={c:c,x:x,y:y,k:k}});if(!b)return;'
+    'if(b.c)el.style.width=b.c+"px";var k=Math.max(b.k,Math.min(.4,w/b.x));'
+    'el.style.transform="scale("+k+")";el.style.left=Math.max(0,(w-b.x*k)/2)+"px";el.style.top=Math.max(0,(h-b.y*k)/2)+"px"}'
+    'function start(){fit();if(el&&window.ResizeObserver)new ResizeObserver(fit).observe(el)}'
+    'addEventListener("resize",fit);addEventListener("load",fit);'
+    'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start()})();'
+)
+FIT_CSS = 'html{overflow:auto}body{margin:0!important;padding:0!important}%s{position:absolute;left:0;top:0;margin:0;transform-origin:0 0}'
+FIT = {  # slug: (element, layout widths, extra CSS)
+    '2048': ('.container', [], '.container{padding:12px 16px}.game-container{margin-top:16px}.game-explanation{display:none}'),
+    'chess': ('#slFit', [1180, 580], '#slFit{padding:4px 0 8px}#slFit p{margin:10px 0;line-height:2}#chessToolBar{margin:8px auto}'
+                                    '#chessDesk{margin:12px 0}#chessSizeHandle{display:none}'),
+    'wordle': ('#root', [], '#root{width:max-content;min-width:520px;padding:10px}.App-footer{margin:0}'),
+}
+FIT_RE = re.compile(r'<style data-sl-fit>.*?</style><script data-sl-fit>.*?</script>', re.S)
+
+
+def add_fit(folder: pathlib.Path) -> bool:
+    """Add (or refresh) the fit helper at the end of <head> for titles in FIT. True if changed."""
+    if folder.name not in FIT:
+        return False
+    target, widths, css = FIT[folder.name]
+    tag = (f'<style data-sl-fit>{FIT_CSS % target}{css}</style>'
+           f'<script data-sl-fit>{FIT_JS % {"widths": json.dumps(widths), "target": json.dumps(target)}}</script>')
+    f = folder / 'index.html'
+    t = f.read_text(errors='surrogateescape')
+    t2 = FIT_RE.sub('', t).replace('</head>', tag + '</head>', 1)
+    if t2 != t:
+        f.write_text(t2, errors='surrogateescape')
+    return t2 != t
+
+
 def storage_csp() -> str:
     """The /apps/* CSP from public/_headers, minus what a <meta> tag can't carry."""
     headers = (pathlib.Path(__file__).resolve().parent.parent / 'public' / '_headers').read_text()
@@ -122,6 +165,8 @@ if __name__ == '__main__':
     print(f'removed {clean(folder, name)} tracker/ad tags')
     if add_shim(folder):
         print('added the StudyLedge helper (lag + fullscreen)')
+    if add_fit(folder):
+        print('added the fit helper (scales the page to its frame)')
     if storage:
         add_meta_csp(folder)
         sys.exit(0)

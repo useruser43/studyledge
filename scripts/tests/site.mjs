@@ -11,7 +11,7 @@ const problems = [];
 const inTitles = [];
 const note = (where, what) => { problems.push(`${where}: ${what}`); };
 
-const browser = await puppeteer.launch({
+const browser = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' },
   browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true,
   args: ['--no-remote'],
 });

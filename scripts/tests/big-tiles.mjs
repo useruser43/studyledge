@@ -27,7 +27,7 @@ if (!(await (await fetch(`${B}/api/t`)).json()).week.length) {
 const week = (await (await fetch(`${B}/api/t`)).json()).week;
 if (week[0]?.[0] !== 'slope' || week[0][1] !== 40) { console.log('needs a fresh local database (this week already has other opens):', JSON.stringify(week.slice(0, 4))); process.exit(1); }
 
-const browser = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
+const browser = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' }, browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
 const errors = [];
 
 // Everything the checks need, measured in the page.

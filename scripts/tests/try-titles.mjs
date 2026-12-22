@@ -5,7 +5,7 @@
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 const [out, ...items] = process.argv.slice(2);
-const b = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'], extraPrefsFirefox: { 'network.dns.localDomains': 'breakroom.test' } });
+const b = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'], extraPrefsFirefox: { 'media.volume_scale': '0.0', 'network.dns.localDomains': 'breakroom.test' } });
 const HOST = process.env.HOST || 'localhost';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const res = {};

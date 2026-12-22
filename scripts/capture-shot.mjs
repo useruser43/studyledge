@@ -5,7 +5,7 @@
 import puppeteer from 'puppeteer-core';
 
 const [out, ...slugs] = process.argv.slice(2);
-const browser = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
+const browser = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' }, browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 800, height: 500 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

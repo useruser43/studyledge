@@ -13,7 +13,7 @@ const FRAME = 'https://files.studyledge.com/ad/frame.html';
 const q = '?kind=banner&key=' + 'a'.repeat(32) + '&w=728&h=90';
 let failed = 0;
 const ok = (n, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + i}`); if (!c) failed++; };
-const browser = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
+const browser = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' }, browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
 const html = (body) => ({ status: 200, contentType: 'text/html; charset=utf-8', body });
 
 async function adRequested(url) {

@@ -10,7 +10,7 @@ const UNIT = fs.readFileSync(new URL('../../src/data/site.ts', import.meta.url),
 const NATIVE = 'https://bauval.org/21/' + fs.readFileSync(new URL('../../src/data/site.ts', import.meta.url), 'utf8').match(/nativeDirect: '([^']+)'/)[1];
 let failed = 0;
 const ok = (n, c, i = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + i}`); if (!c) failed++; };
-const browser = await puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
+const browser = await puppeteer.launch({ extraPrefsFirefox: { 'media.volume_scale': '0.0' }, browser: 'firefox', executablePath: '/usr/bin/firefox', headless: true, args: ['--no-remote'] });
 let patched = 0;
 async function visitor() {
   const page = await (await browser.createBrowserContext()).newPage();
