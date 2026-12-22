@@ -73,6 +73,9 @@ export const inStorage = new Set<string>([
   'henry-stickmin-fleeing-the-complex',
   // Batch D, 2026-12-22
   'doge-miner',
+  // Batch D fixes, 2026-12-22
+  'spider-solitaire',
+  'dumb-ways-to-die',
   // Moved from public/apps, 2026-12-13: every HTML5 title now runs on
   // files.studyledge.com, a different address from the site, so a title's
   // scripts can never reach StudyLedge's own pages.
