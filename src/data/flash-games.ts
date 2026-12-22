@@ -147,6 +147,8 @@ const rows: Row[] = [
   ['toss-the-turtle', 'Toss the Turtle', 'Casual', 'Launch the turtle, then buy gadgets to send it even farther.'],
   ['vex', 'Vex', 'Platformer', 'Stick-figure parkour through traps and spikes.'],
   ['wheely', 'Wheely', 'Driving', 'Press buttons and move ramps to get a little red car to the flag.'],
+  ['wheely-2', 'Wheely 2', 'Driving', 'Push buttons, flip switches and turn cranks to help Wheely find his lady.'],
+  ['wheely-3', 'Wheely 3', 'Driving', 'Use the tools in each level to get Wheely to the red flag and a new wheel.'],
   ['wheely-4', 'Wheely 4', 'Driving', 'Wheely travels through time in a new set of puzzles.'],
   ['worlds-hardest', "World's Hardest", 'Arcade', 'Move the red square past the blue dots. It really is hard.'],
   ['worlds-hardest-2', "World's Hardest 2", 'Arcade', 'Even harder.'],
