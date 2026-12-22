@@ -117,6 +117,28 @@ FIT = {  # slug: (element, layout widths, extra CSS)
     'chess': ('#slFit', [1180, 580], '#slFit{padding:4px 0 8px}#slFit p{margin:10px 0;line-height:2}#chessToolBar{margin:8px auto}'
                                     '#chessDesk{margin:12px 0}#chessSizeHandle{display:none}'),
     'wordle': ('#root', [], '#root{width:max-content;min-width:520px;padding:10px}.App-footer{margin:0}'),
+    # Batch D's cut-off titles (their pages also needed small patches: see "Adding to the Break Room" in the notes)
+    'uno': ('#slFit', [], 'body{width:auto;background-size:100% 100%;font-family:"Avenir Next",Arial,sans-serif}#slFit{width:1200px;padding:24px 0 8px}'
+            '.score{color:#cfe6f5}.cpu-box{margin-bottom:60px}.player-box{margin-top:60px}.color-picker{width:720px}button{height:34px;width:120px}#draw-card{right:228px}'
+            '.play-card,.cpu-draw{--y:-214px}.cpu-play-card,.player-draw{--y:214px}.play-card,.cpu-play-card{transform:translateY(var(--y))}'
+            '.player-draw,.cpu-draw{transform:translateY(var(--y)) translateX(-100px)}.player-animation{left:900px;top:430px}.cpu-animation{left:900px;top:100px}'
+            '.end-of-round,.end-of-game{top:230px;left:360px;width:480px}.end-of-game button{margin-left:174px}'),
+    'monopoly': ('#slFit', [], 'body{min-width:0}#slFit{width:1200px;min-height:560px;overflow:hidden}#board{margin:34px}#setup{width:max-content;margin:20px auto;font-size:22px}'
+                 '#setup :is(input,select){font-size:20px}#control{left:192px;top:190px;transform:scale(1.4);transform-origin:0 0}'
+                 '#moneybarwrap{transform:scale(1.5);transform-origin:100% 0}.enlarge,#deed{position:absolute;transform:scale(1.4);transform-origin:0 0}'
+                 '#popup{zoom:1.4}#stats{zoom:1.2}#popupbackground,#statsbackground{box-shadow:0 0 0 4000px #000}'),
+    'battleship': ('#slFit', [1300, 900], 'html,body{min-width:0}#slFit{container-type:inline-size}#slFit{padding:6px 0 10px}#slFit>h1,.tagline,.tagline+p{display:none}'
+                   '.instructions{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 34px;margin:4px 0 0;padding:0 20px;font-size:15px}#slFit>p{margin:6px 0 0;font-size:13px}#slFit>p+p{margin:0}'
+                   '.game-container{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:0 12px}.grid-container{order:1}.grid-container:last-child{margin:0}.grid-container h2{margin:12px 0}'
+                   '#roster-sidebar,#stats-sidebar,#restart-sidebar{position:relative;left:0;right:0;top:0;margin-top:58px}#stats-sidebar{order:2}'
+                   '#roster-sidebar.hidden{display:block;visibility:hidden}#restart-sidebar.highlight~#roster-sidebar{display:none}.highlight:before{top:-68px;height:60px;font-size:50px}@container (max-width:1000px){#slFit .game-container>[id$=sidebar]{order:3;margin-top:12px}}'),
+    'ludo': ('#slFit', [], 'html,body,#app{min-height:0}body{font-family:"Open Sans",Arial,sans-serif;height:100vh;background:#87ceeb url(img/bg-mountains.be44764c.png) bottom/auto 48vh no-repeat}#app{background:none}'
+             '#slFit{width:600px}#slFit .wrapper[data-v-4e8fd796]{height:auto}'),
+    'backgammon': ('#slFit', [], 'body{display:block;min-height:0}#slFit{width:860px}header h1{font-size:1.3rem}header{padding:6px 20px}.help-button{top:5px}.container{margin:0 auto}'
+                   '.controls,#diceContainer,.turn-indicator{display:inline-block;margin:8px 10px}.board-wrapper{flex-wrap:nowrap}.point{width:50px;height:232px}.bar{width:50px;height:484px;margin:4px}'
+                   '.checker{width:32px;height:32px;margin:1px 0}.checker.black{border-color:#aaa}#resultMessage{height:38px;line-height:38px}.pick-die{margin:0 5px;padding:5px 16px;font-size:1rem;font-weight:700;color:#fff;background:#007bff;border:0;border-radius:5px;cursor:pointer}'
+                   'footer{margin:0;padding:3px;font-size:.75rem}.modal{position:absolute}.modal-content{margin:10px auto;padding:14px 20px;width:90%;max-width:none;font-size:.9rem}'),
+    'idle-breakout': ('#gm4html5', [], '#gm4html5{width:max-content}canvas{display:block}'),
 }
 FIT_RE = re.compile(r'<style data-sl-fit>.*?</style><script data-sl-fit>.*?</script>', re.S)
 
