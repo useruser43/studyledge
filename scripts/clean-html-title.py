@@ -158,6 +158,41 @@ def add_fit(folder: pathlib.Path) -> bool:
     return t2 != t
 
 
+# Color Switch (2026-12-22): its canvas stayed at 540x720 whatever the frame, so it
+# was small on big screens and cut off on small ones. It also ignores touch input,
+# so on touch screens nothing could be tapped: TAP_JS turns the first finger into
+# the mouse presses it does understand.
+CANVAS_FIT = {'color-switch': (3, 4)}  # slug: canvas width : height
+
+TAP_JS = (
+    '(function(){var id=null;function on(e){var c=document.getElementById("canvas");if(!c||e.target!==c)return;'
+    'e.preventDefault();e.stopImmediatePropagation();'
+    '[].forEach.call(e.changedTouches,function(t){var k=e.type;'
+    'if(k==="touchstart"){if(id!==null)return;id=t.identifier}else if(t.identifier!==id)return;'
+    'function send(n,b){c.dispatchEvent(new MouseEvent(n,{bubbles:true,cancelable:true,view:window,button:0,buttons:b,clientX:t.clientX,clientY:t.clientY}))}'
+    'if(k==="touchstart"){send("mousemove",0);send("mousedown",1)}else if(k==="touchmove")send("mousemove",1);else{id=null;send("mouseup",0)}})}'
+    '["touchstart","touchmove","touchend","touchcancel"].forEach(function(n){addEventListener(n,on,{capture:true,passive:false})})})();'
+)
+
+
+def add_canvas_fit(folder: pathlib.Path) -> bool:
+    """Size the canvas to its frame and make taps work, for CANVAS_FIT titles. True if changed."""
+    if folder.name not in CANVAS_FIT:
+        return False
+    w, h = CANVAS_FIT[folder.name]
+    tag = ('<style data-sl-canvas-fit>html,body{height:100%;overflow:hidden}'
+           '.canvas-container{height:100%;max-height:none;display:flex;align-items:center;justify-content:center}'
+           '.canvas-container:after{display:none}'
+           f'#canvas{{display:block;flex:none;width:min(100vw,100vh*{w}/{h})!important;height:min(100vh,100vw*{h}/{w})!important}}</style>'
+           f'<script data-sl-canvas-fit>{TAP_JS}</script>')
+    f = folder / 'index.html'
+    t = f.read_text(errors='surrogateescape')
+    t2 = re.sub(r'<(style|script) data-sl-canvas-fit>.*?</\1>', '', t, flags=re.S).replace('</head>', tag + '</head>', 1)
+    if t2 != t:
+        f.write_text(t2, errors='surrogateescape')
+    return t2 != t
+
+
 def storage_csp() -> str:
     """The /apps/* CSP from public/_headers, minus what a <meta> tag can't carry."""
     headers = (pathlib.Path(__file__).resolve().parent.parent / 'public' / '_headers').read_text()
@@ -189,6 +224,8 @@ if __name__ == '__main__':
         print('added the StudyLedge helper (lag + fullscreen)')
     if add_fit(folder):
         print('added the fit helper (scales the page to its frame)')
+    if add_canvas_fit(folder):
+        print('fitted the canvas to its frame and made taps work')
     if storage:
         add_meta_csp(folder)
         sys.exit(0)

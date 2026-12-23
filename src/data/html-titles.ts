@@ -143,7 +143,7 @@ const rows: Row[] = [
 // Browsers keep a title's files for a day. After fixing one that's already live,
 // put a new date here so everyone gets the new version straight away.
 const fixedOn: Record<string, string> = {
-  '2048': '20261222', celeste: '20261222', chess: '20261222', 'madalin-stunt-cars': '20261222', wordle: '20261222',
+  '2048': '20261222', celeste: '20261222', chess: '20261222', 'color-switch': '20261222', 'madalin-stunt-cars': '20261222', wordle: '20261222',
   'spider-solitaire': '20261222',
 };
 
