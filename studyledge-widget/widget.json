@@ -1,0 +1,13 @@
+{"skill": "1599dc8e.06490847", "harness": "1.1", 
+  "name": "StudyLedge Opens",
+  "prompt": "An iPhone Home Screen widget for StudyLedge, a website I own. At a glance: how busy the site is today and what people are opening. Data: GET https://studyledge.com/api/t (public JSON, no key; week, now, total, pick). Most important first: opens today (all-time sum now minus the first sum saved this New York day; on the first day lead with all-time opens and count from when the widget was added), trending now (top title in now with 3 or more people, else Popular this week), today's pick (Rising pick or Daily pick), top titles this week with opens, all-time opens. Never add up week or now. An empty 200 reply is a failed load: keep the last good numbers. Small: opens today and the trending title. Medium: add the pick and top titles that fit. Large: add a bar chart of the last 7 days from the saved sums and a longer top list; days without data stay empty. Refresh every 30 minutes, small refresh button on medium and large. Tapping opens https://studyledge.com. Only read, never send anything, never ask for an admin key. Clean, light and dark, the opens-today number dominates, books as daily bars, no game artwork or characters.",
+  "look": {"level": 2, "style": "Books on ledge", "idea": "How busy the site is today", "hero": "Opens today, large and blue", "archetype": "number", "palette": "the site's blue on white or near black", "type": "default, hero 48"},
+  "hosts": ["studyledge.com"],
+  "location": false,
+  "settings": [],
+  "connector": null,
+  "updates": [
+    {"kind": "poll", "origin": "asked", "words": "Refresh every 30 minutes", "minutes": 30},
+    {"kind": "clock", "origin": "inferred", "every": 60}
+  ]
+}
