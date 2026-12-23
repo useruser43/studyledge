@@ -64,7 +64,7 @@ def clean(folder: pathlib.Path, name: str) -> int:
 #     it tells the title page, which then zooms the whole frame to fill the
 #     screen instead (see "Fullscreen" in src/pages/[room]/[slug].astro).
 # Bump SHIM_VERSION when changing it: add_shim replaces older versions.
-SHIM_VERSION = '1'
+SHIM_VERSION = '2'  # 2 (2026-12-22): 98% instead of 90%, which let a title sit in a corner of a slightly bigger screen
 SHIM = (
     f'<script data-sl-shim="{SHIM_VERSION}">(function(){{'
     'try{var n=navigator,low=(n.hardwareConcurrency||8)<=4||(n.deviceMemory||8)<=4;'
@@ -72,7 +72,7 @@ SHIM = (
     'var t;addEventListener("resize",function(){clearTimeout(t);t=setTimeout(function(){'
     'var b=null,a=0;[].forEach.call(document.querySelectorAll("canvas"),function(c){var r=c.getBoundingClientRect(),s=r.width*r.height;if(s>a){a=s;b=r}});'
     'if(!b||a<20000)return;'
-    'var ok=b.width>=innerWidth*0.9||b.height>=innerHeight*0.9;'
+    'var ok=b.width>=innerWidth*0.98||b.height>=innerHeight*0.98;'
     'try{parent.postMessage({slFit:ok?"ok":"scale",w:innerWidth,h:innerHeight},"*")}catch(e){}'
     '},700)})})();</script>'
 )
