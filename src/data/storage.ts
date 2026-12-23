@@ -76,6 +76,7 @@ export const inStorage = new Set<string>([
   // Batch D fixes, 2026-12-22
   'spider-solitaire',
   'dumb-ways-to-die',
+  'hill-climb-racing',
   // Batch D, scaled to fit the frame, 2026-12-22
   'uno',
   'monopoly',

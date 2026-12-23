@@ -75,6 +75,7 @@ const rows: Row[] = [
   ['helix-jump', 'Helix Jump', 'Casual', 'Drop the ball down a spinning tower through the gaps.'],
   ['hexgl', 'HexGL', 'Racing', 'Futuristic hover racing at very high speed.'],
   ['highway-traffic', 'Highway Traffic', 'Driving', 'Weave through highway traffic as fast as you dare.'],
+  ['hill-climb-racing', 'Hill Climb Racing', 'Driving', 'Drive a little red car over steep hills without flipping or running out of fuel.'],
   ['hill-climb-racing-2', 'Hill Climb Racing 2', 'Driving', 'A fan-made remake: climb bumpy hills without flipping or running out of fuel.'],
   ['hole-io', 'Hole.io', 'Casual', 'Steer a growing hole that swallows the whole city.'],
   ['idle-breakout', 'Idle Breakout', 'Casual', 'Buy balls that smash bricks for you, then upgrade them for bigger levels.'],
