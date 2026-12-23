@@ -151,6 +151,9 @@ button { cursor: pointer; }
   overflow: hidden; background: #000; border: 1px solid var(--line); border-radius: 12px;
 }
 .viewer-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+/* The column stops at 1920px wide, so on tall windows (4K) the frame got taller
+   than wide: web titles were cut off, or kept that shape in Fullscreen. Stay 16:9. */
+.viewer-frame:not(:fullscreen):has(iframe[src*="/apps/"]) { max-height: 1035px; }
 .viewer-frame:fullscreen { height: 100vh; border: 0; border-radius: 0; }
 .viewer-info { display: flex; align-items: flex-start; gap: 14px; max-width: 900px; margin: 16px 0 4px; }
 .viewer-info__art { display: grid; flex: none; place-items: center; overflow: hidden; width: 102px; height: 64px; background: linear-gradient(140deg, var(--tile-color, #17263a), #12243a 125%); border: 1px solid #2c4059; border-radius: 10px; }
