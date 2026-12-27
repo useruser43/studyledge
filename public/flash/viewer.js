@@ -38,6 +38,13 @@
     'super-mario-flash-4',
   ];
 
+  // This file's loading bar waits for an answer from a server that no longer
+  // exists. Answer it here; nothing leaves the browser.
+  var REWRITE = [];
+  if (swf === 'henry-stickmin-stealing-the-diamond.swf') {
+    REWRITE.push([/^https?:\/\/www\.ngads\.com\/gateway_v2\.php.*/, 'data:text/plain,{"command_id":"connectMovie","success":1}']);
+  }
+
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
     autoplay: 'on',
@@ -52,6 +59,7 @@
     allowScriptAccess: false,   // the file can't call into the page
     openUrlMode: 'deny',        // the file can't open other websites
     allowNetworking: 'internal',
+    urlRewriteRules: REWRITE,
   };
 
   var s = document.createElement('script');
