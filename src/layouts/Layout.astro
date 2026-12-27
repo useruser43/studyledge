@@ -67,6 +67,17 @@ import SocialBar from '../components/SocialBar.astro';
         });
       })();
     </script>
+    {/* A refresh on a Break Room page goes to the start page. FriendRoom.astro reloads on purpose and marks it first. */}
+    {look === 'dark' && (
+      <script is:inline define:vars={{ home: url('/') }}>
+        (function () {
+          const nav = performance.getEntriesByType('navigation')[0];
+          let onPurpose = false;
+          try { onPurpose = sessionStorage.getItem('sl-reload') === location.pathname; sessionStorage.removeItem('sl-reload'); } catch {}
+          if (nav && nav.type === 'reload' && !onPurpose) location.replace(home);
+        })();
+      </script>
+    )}
   </head>
   <body>
     {look === 'dark' && <RoomState />}

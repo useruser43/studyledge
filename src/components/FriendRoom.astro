@@ -268,6 +268,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
         if (window.__slSocialBar) {
           if (!load()) { status.textContent = 'This browser can’t keep a room open. Check that site storage is allowed and the clock is right.'; return; }
           try { sessionStorage.setItem('sl-room-open', '1'); } catch {}
+          try { sessionStorage.setItem('sl-reload', location.pathname); } catch {}
           location.reload();
           return;
         }
@@ -360,7 +361,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
 
       // Coming back to this page with the browser's Back button: pick the room up again.
       // (A page brought back with the Social Bar on it reloads without it when a room is open.)
-      addEventListener('pageshow', (e) => { if (e.persisted && window.__slSocialBar && load()) location.reload(); });
+      addEventListener('pageshow', (e) => { if (e.persisted && window.__slSocialBar && load()) { try { sessionStorage.setItem('sl-reload', location.pathname); } catch {} location.reload(); } });
       addEventListener('pageshow', (e) => { if (e.persisted && current && !ws) { const r = load(); r ? connect(r) : leave(''); } });
       // Leaving the page: let go of the room straight away so the next page can take it.
       // Switching back to a tab whose chat moved away: bring it back here.
