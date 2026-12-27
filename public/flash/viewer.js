@@ -35,6 +35,7 @@
     'red-ball-4-volume-1',
     'red-ball-4-volume-2',
     'red-ball-4-volume-3',
+    'super-mario-flash-4',
   ];
 
   window.RufflePlayer = window.RufflePlayer || {};

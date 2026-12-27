@@ -51,6 +51,9 @@ const LIVE_PER_NETWORK = 20;
 // How long shared counts are reused before recounting, in seconds (shared() in db.ts).
 const LIVE_SECONDS = 30;
 const TOP_SECONDS = 600;
+// The private report's counts from opens read tens of thousands of rows, and a
+// local dashboard asks every 5 minutes, so they are recounted at most hourly.
+const REPORT_SECONDS = 3600;
 const RISE_PEOPLE_PER_NETWORK = 2;
 // Votes: at most this many people per network count toward one title's score
 // each day, so a classroom (or one machine) can't swing it alone.
@@ -227,12 +230,12 @@ async function todaysPick(db: D1Database, all: Set<string>): Promise<Pick | null
 
 async function top(db: D1Database) {
   const week = await db
-    .prepare('SELECT slug, COUNT(*) AS n FROM opens WHERE day >= ? GROUP BY slug ORDER BY n DESC, slug LIMIT ?')
+    .prepare('SELECT slug, COUNT(*) AS n FROM opens INDEXED BY opens_day_slug WHERE day >= ? GROUP BY slug ORDER BY n DESC, slug LIMIT ?')
     .bind(daysAgo(6), TOP_N)
     .all<{ slug: string; n: number }>();
   const totals = await db.prepare('SELECT slug, n FROM open_totals').all<{ slug: string; n: number }>();
   const now = await db
-    .prepare('SELECT slug, COUNT(DISTINCT visitor) AS n FROM opens WHERE hour > ? GROUP BY slug ORDER BY n DESC, slug LIMIT 24')
+    .prepare('SELECT slug, COUNT(DISTINCT visitor) AS n FROM opens INDEXED BY opens_hour WHERE hour > ? GROUP BY slug ORDER BY n DESC, slug LIMIT 24')
     .bind(hourNumber() - TRENDING_HOURS)
     .all<{ slug: string; n: number }>();
   return {
@@ -242,7 +245,8 @@ async function top(db: D1Database) {
   };
 }
 
-async function adminStats(db: D1Database, all: Set<string>) {
+// Everything in the private report that is counted from opens (the big table).
+async function openCounts(db: D1Database) {
   const count = async (from: string, to: string) =>
     (await db.prepare('SELECT COUNT(*) AS n FROM opens WHERE day >= ? AND day <= ?').bind(from, to).first<number>('n')) ?? 0;
   const week = await count(daysAgo(6), today());
@@ -252,8 +256,16 @@ async function adminStats(db: D1Database, all: Set<string>) {
   const bySlug: Record<string, { week: number; total: number }> = {};
   for (const r of (await db.prepare('SELECT slug, n FROM open_totals').all<{ slug: string; n: number }>()).results)
     bySlug[r.slug] = { week: 0, total: r.n };
-  for (const r of (await db.prepare('SELECT slug, COUNT(*) AS n FROM opens WHERE day >= ? GROUP BY slug').bind(daysAgo(6)).all<{ slug: string; n: number }>()).results)
+  for (const r of (await db.prepare('SELECT slug, COUNT(*) AS n FROM opens INDEXED BY opens_day_slug WHERE day >= ? GROUP BY slug').bind(daysAgo(6)).all<{ slug: string; n: number }>()).results)
     (bySlug[r.slug] ??= { week: 0, total: 0 }).week = r.n;
+
+  const opened30 = (await db.prepare('SELECT DISTINCT slug FROM opens INDEXED BY opens_day_slug WHERE day >= ?').bind(daysAgo(29)).all<{ slug: string }>()).results.map((r) => r.slug);
+  return { counted: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, opened30 };
+}
+
+// Reports, requests and rooms are read fresh, so handled items drop off at once.
+async function adminStats(env: Env, db: D1Database, all: Set<string>) {
+  const { counted, opens, opened30 } = await shared(env, db, 'report', REPORT_SECONDS, () => openCounts(db));
 
   const rows = (await db
     .prepare('SELECT slug, visitor, day, note, created FROM reports WHERE resolved IS NULL ORDER BY created')
@@ -273,13 +285,13 @@ async function adminStats(db: D1Database, all: Set<string>) {
   const brokenSet = await brokenSlugs(db);
   const broken = reports.filter((r) => brokenSet.has(r.slug)).map((r) => r.slug);
 
-  const opened30 = new Set((await db.prepare('SELECT DISTINCT slug FROM opens WHERE day >= ?').bind(daysAgo(29)).all<{ slug: string }>()).results.map((r) => r.slug));
-  const unopened30 = [...all].filter((s) => !opened30.has(s)).sort();
+  const opened = new Set(opened30);
+  const unopened30 = [...all].filter((s) => !opened.has(s)).sort();
 
   const requests = await requestList(db);
   const chatReports = await chatReportList(db);
   const rooms = (await db.prepare('SELECT COUNT(*) AS n FROM chat_rooms WHERE day >= ?').bind(daysAgo(6)).first<number>('n')) ?? 0;
-  return { generated: new Date().toISOString(), opens: { week, prevWeek, total, bySlug }, reports, broken, unopened30, requests, chatReports, roomsWeek: rooms, missed: await missedList(db) };
+  return { generated: new Date().toISOString(), counted, opens, reports, broken, unopened30, requests, chatReports, roomsWeek: rooms, missed: await missedList(db) };
 }
 
 async function handle(req: Request, env: Env): Promise<Response> {
@@ -515,7 +527,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     case 'GET /api/x': {
       if (!(await isAdmin(req, env))) return fail(401, 'key');
       await ensureSchema(db);
-      return json(await adminStats(db, await slugs(env, req.url)));
+      return json(await adminStats(env, db, await slugs(env, req.url)));
     }
     case 'POST /api/x/resolve': {
       if (!(await isAdmin(req, env))) return fail(401, 'key');

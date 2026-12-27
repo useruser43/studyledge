@@ -51,6 +51,10 @@ export function ensureSchema(db: D1Database): Promise<void> {
       }
       await db.batch([
         db.prepare('CREATE INDEX IF NOT EXISTS opens_net ON opens (net, hour)'),
+        // Added 2026-12-27: the counts read only the days or hours asked for,
+        // from the index alone, instead of the whole table.
+        db.prepare('CREATE INDEX IF NOT EXISTS opens_day_slug ON opens (day, slug)'),
+        db.prepare('CREATE INDEX IF NOT EXISTS opens_hour ON opens (hour, slug, visitor)'),
         db.prepare('CREATE INDEX IF NOT EXISTS reports_net ON reports (net, day)'),
       ]);
     })
