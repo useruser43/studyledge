@@ -32,6 +32,8 @@ async function visitor(width = 1366, height = 768, zone = 'America/New_York') {
   return p;
 }
 const go = async (p, path) => { await p.goto(`${B}/${path}`, { waitUntil: 'load' }); await wait(900); };
+// Pretends the last ads were n minutes ago.
+const age = (p, n) => p.evaluate((n) => { for (const z of ['12614536', '12614537']) localStorage.setItem('sl-ad-' + z, String(Date.now() - n * 60000)); }, n);
 const st = (p) => p.evaluate(() => {
   const s = document.querySelector('[data-promo-sticky]'), v = document.querySelector('.viewer-frame');
   const r = s && !s.hidden ? s.getBoundingClientRect() : null, f = v?.getBoundingClientRect(), x = s?.querySelector('button').getBoundingClientRect();
@@ -55,14 +57,23 @@ for (const [label, w, h] of [['laptop', 1366, 768], ['phone', 390, 800]]) {
   await shot(p, `${label}-shelf`);
   await p.evaluate(() => document.querySelectorAll('.stand-in').forEach((e) => e.remove()));
   await p.evaluate(() => document.querySelector('.promo--grid').scrollIntoView({ block: 'center' })); await shot(p, `${label}-grid`);
-  await go(p, `${ROOM}/bloxorz/`);
+  await go(p, `${ROOM}/drift-boss/`);
+  s = await st(p);
+  ok(`${label} next page straight after: no new push`, !s.push.length && s.sticky, J(s));
+  await go(p, `${ROOM}/`); await p.evaluate(() => scrollTo(0, 900)); await wait(500);
+  s = await st(p);
+  ok(`${label} shelf again straight after: no new ads`, !s.push.length && !s.vignette.length, J(s));
+  await age(p, 6); await go(p, `${ROOM}/bloxorz/`);
   s = await st(p);
   ok(`${label} title: push, sticky, no vignette`, s.push.length === 1 && s.sticky && !s.vignette.length && s.inline === 1, J(s));
   ok(`${label} title: sticky never covers the title`, s.clear);
   ok(`${label} title: no sideways scroll`, !s.wide);
   await shot(p, `${label}-title`);
-  await go(p, `${ROOM}/`);
-  ok(`${label} back from a title: vignette at once`, (await st(p)).vignette.length === 1);
+  await age(p, 6); await go(p, `${ROOM}/`);
+  s = await st(p);
+  ok(`${label} after 6 minutes: push but no vignette`, s.push.length === 1 && !s.vignette.length, J(s));
+  await age(p, 11); await go(p, `${ROOM}/slope/`); await go(p, `${ROOM}/`);
+  ok(`${label} after 11 minutes, back from a title: vignette at once`, (await st(p)).vignette.length === 1);
   await p.click('.promo__close'); await go(p, `${ROOM}/slope/`);
   ok(`${label} × hides the sticky for the visit`, !(await st(p)).sticky);
   ok(`${label} link is labelled and safe`, await p.evaluate(() => [...document.querySelectorAll('.promo')].every((e) => /Advertisement/.test(e.textContent) && e.querySelector('a').rel.includes('sponsored') && e.querySelector('a').rel.includes('noopener'))));
@@ -83,7 +94,7 @@ for (const [label, w, h] of [['laptop', 1366, 768], ['phone', 390, 800]]) {
   ok('room: joined after the reload', inside, p.url());
   const loose = () => p.evaluate(() => !!window.__push || !!window.__vignette || !!window.__slLooseAds);
   ok('room: no outside ad code', !(await loose()));
-  await go(p, `${ROOM}/`); await p.evaluate(() => scrollTo(0, 900)); await wait(700);
+  await age(p, 60); await go(p, `${ROOM}/`); await p.evaluate(() => scrollTo(0, 900)); await wait(700);
   ok('room, shelf: no outside ad code', !(await loose()));
 }
 await browser.close();

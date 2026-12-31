@@ -14,18 +14,25 @@ import { ads } from '../data/site';
     const inRoom = () => { try { const r = JSON.parse(localStorage.getItem('sl-room') || 'null'); return !!r && r.expires > Date.now(); } catch { return false; } };
     const session = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 
+    // Has the unit's gap passed since this browser last loaded it? Decided once, when the page opens.
+    const due = (unit) => {
+      if (!unit || !unit.src) return false;
+      try { const ago = Date.now() - Number(localStorage.getItem('sl-ad-' + unit.zone) || 0); return ago < 0 || ago >= unit.gapMinutes * 60000; } catch { return true; }
+    };
+    const pushDue = due(ads.inPagePush), vignetteDue = !onTitle && due(ads.vignette);
     // Monetag's own tag: a script with its zone, added to the page.
     const tag = (unit) => {
-      if (!unit || !unit.src || inRoom()) return;
+      if (inRoom()) return;
+      try { localStorage.setItem('sl-ad-' + unit.zone, String(Date.now())); } catch {}
       const s = document.createElement('script');
       s.dataset.zone = unit.zone;
       s.src = unit.src;
       document.body.appendChild(s);
     };
     // Tells FriendRoom.astro to reload the page without loose ads before a room opens.
-    if (!inRoom() && ((ads.inPagePush && ads.inPagePush.src) || (!onTitle && ads.vignette && ads.vignette.src))) window.__slLooseAds = true;
+    if (!inRoom() && (pushDue || vignetteDue)) window.__slLooseAds = true;
 
-    tag(ads.inPagePush);
+    if (pushDue) tag(ads.inPagePush);
     document.querySelectorAll('[data-promo]').forEach((el) => { el.hidden = false; });
 
     // Title pages show the sticky banner straight away, so the title never shrinks mid-use.
@@ -38,7 +45,7 @@ import { ads } from '../data/site';
       if (started) return;
       started = true;
       removeEventListener('scroll', onScroll);
-      tag(ads.vignette);
+      if (vignetteDue) tag(ads.vignette);
       sticky();
     };
     const onScroll = () => { if (scrollY > 400) start(); };
