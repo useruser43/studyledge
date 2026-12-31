@@ -49,9 +49,10 @@ if (fs.existsSync(dist)) {
     if (f.endsWith('.html') && t.includes('/api/')) problems.push(`leak: /api/ on public page ${rel(f)}`);
   }
 
-  // No ads: every unit was removed 2026-12-31.
+  // Ads (Monetag) belong on Break Room pages only, and Adsterra's nowhere.
   for (const f of ours) {
-    const m = fs.readFileSync(f, 'utf8').match(/bauval\.org|adsterra|ad\/frame\.html|data-(native-)?ad(-banner)?\b/i);
+    if (rel(f) === 'sw.js') continue; // Monetag's verification file; Break Room pages block it from starting
+    const m = fs.readFileSync(f, 'utf8').match(isRoom(f) ? /bauval\.org|adsterra/i : /bauval\.org|adsterra|n6wxm\.com|nap5k\.com|uplcm\.com/i);
     if (m) problems.push(`ad code: "${m[0]}" in ${rel(f)}`);
   }
 
@@ -100,4 +101,4 @@ if (problems.length) {
   for (const p of problems.slice(0, 50)) console.log(' - ' + p);
   process.exit(1);
 }
-console.log('check-release: all checks passed (build, leak, no ads, wording, icons, file sizes, title helper)');
+console.log('check-release: all checks passed (build, leak, ad placement, wording, icons, file sizes, title helper)');

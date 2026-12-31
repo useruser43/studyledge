@@ -41,6 +41,7 @@ node scripts/tests/api.mjs                              # run first: expects an 
 node scripts/tests/rooms.mjs                            # /api/v likes, /api/c rooms, WebSocket rules, reports, owner close
 node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room, second tab takes over, panel over everything, fullscreen zoom (all outside requests blocked)
 node scripts/tests/guards.mjs http://localhost:8787      # http moves to https, "/" can be typed
+node scripts/tests/ads.mjs http://localhost:8787 [dir]  # Monetag placement, off in rooms and Europe, sticky ×, push file blocked (stand-in ads only)
 node scripts/tests/big-tiles.mjs http://localhost:8787  # shelf big tiles (fresh database; seeds its own opens)
 node scripts/tests/drillion.mjs                         # Drillion: autocorrect, "Did you mean", answer lists, 30 days without repeats (no server needed)
 node scripts/tests/drillion-ui.mjs http://localhost:8787 # Drillion in its title page: whole daily, reload, Infinite, phone size, time running out

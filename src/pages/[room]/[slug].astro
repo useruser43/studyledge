@@ -2,6 +2,7 @@
 // One page per title: slim top row, the title as large as the screen allows,
 // then description and controls underneath.
 import Layout from '../../layouts/Layout.astro';
+import AdBanner from '../../components/AdBanner.astro';
 import GameCard from '../../components/GameCard.astro';
 import FriendRoom from '../../components/FriendRoom.astro';
 import { games, favorites, type Game } from '../../data/games';
@@ -94,6 +95,7 @@ const sandbox = game.embed.startsWith('/apps/') || game.embed.startsWith(`${file
     </div>
   </section>
 
+  <AdBanner />
   <FriendRoom slug={game.slug} name={game.name} />
 </Layout>
 

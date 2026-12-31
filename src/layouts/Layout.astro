@@ -5,6 +5,8 @@ import '../styles/global.css';
 import { site } from '../data/site';
 import { url } from '../lib/url';
 import RoomState from '../components/RoomState.astro';
+import Ads from '../components/Ads.astro';
+import StickyBanner from '../components/StickyBanner.astro';
 
 interface Props {
   title?: string;
@@ -23,7 +25,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
 // Safe on every page: no plugins, no <base> or
 // form hijacking. (GitHub Pages can't send real headers; this is the meta version.)
-const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
+// worker-src on Break Room pages stops ad code turning on /sw.js (Monetag's push notifications).
+const csp = "object-src 'none'; base-uri 'self'; form-action 'self'" + (look === 'dark' ? '; worker-src blob:' : '');
 ---
 <!doctype html>
 <html lang="en" data-look={look}>
@@ -65,12 +68,14 @@ const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
         });
       })();
     </script>
-    {/* A refresh on a Break Room page goes to Google Classroom. */}
+    {/* A refresh on a Break Room page goes to Google Classroom. FriendRoom.astro reloads on purpose and marks it first. */}
     {look === 'dark' && (
       <script is:inline>
         (function () {
           const nav = performance.getEntriesByType('navigation')[0];
-          if (nav && nav.type === 'reload') location.replace('https://classroom.google.com/');
+          let onPurpose = false;
+          try { onPurpose = sessionStorage.getItem('sl-reload') === location.pathname; sessionStorage.removeItem('sl-reload'); } catch {}
+          if (nav && nav.type === 'reload' && !onPurpose) location.replace('https://classroom.google.com/');
         })();
       </script>
     )}
@@ -180,5 +185,8 @@ const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
         })();
       </script>
     )}
+
+    {look === 'dark' && <StickyBanner />}
+    {look === 'dark' && <Ads />}
   </body>
 </html>

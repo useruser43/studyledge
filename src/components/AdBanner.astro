@@ -1,0 +1,14 @@
+---
+// Our own banner linking to the Monetag direct link. Plain HTML, no outside code,
+// so it is safe everywhere, friend rooms included. Always labelled as an ad.
+import { ads } from '../data/site';
+interface Props { class?: string }
+const { class: extra = '' } = Astro.props;
+---
+{ads.directLink && (
+  <aside class:list={['promo', extra]} aria-label="Advertisement" data-promo hidden>
+    <span class="promo__label">Advertisement</span>
+    <span class="promo__text">Sponsored offer from our ad partner. Opens in a new tab.</span>
+    <a class="promo__link" href={ads.directLink} target="_blank" rel="noopener nofollow sponsored">See offer</a>
+  </aside>
+)}

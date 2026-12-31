@@ -1,0 +1,60 @@
+---
+// Monetag, Break Room pages only (Layout.astro, dark look). Each unit loads at most once per page, as
+// Monetag asks. The vignette and in-page push only work loose on the page, so unlike a framed ad they CAN
+// cover it. They never load while this browser is in a friend room, where they could read the chat
+// (FriendRoom.astro reloads the page without them when a room opens). Off switches: src/data/site.ts.
+import { ads } from '../data/site';
+---
+<script is:inline define:vars={{ ads }}>
+  (function () {
+    if (window.top !== window.self || !ads.enabledHosts.includes(location.hostname)) return;
+    try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (ads.skipTimeZones.some((z) => tz.startsWith(z))) return; } catch {}
+    const onTitle = !!document.querySelector('.viewer-frame');
+    // Same check as load() in FriendRoom.astro.
+    const inRoom = () => { try { const r = JSON.parse(localStorage.getItem('sl-room') || 'null'); return !!r && r.expires > Date.now(); } catch { return false; } };
+    const session = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
+
+    // Monetag's own tag: a script with its zone, added to the page.
+    const tag = (unit) => {
+      if (!unit || !unit.src || inRoom()) return;
+      const s = document.createElement('script');
+      s.dataset.zone = unit.zone;
+      s.src = unit.src;
+      document.body.appendChild(s);
+    };
+    // Tells FriendRoom.astro to reload the page without loose ads before a room opens.
+    if (!inRoom() && ((ads.inPagePush && ads.inPagePush.src) || (!onTitle && ads.vignette && ads.vignette.src))) window.__slLooseAds = true;
+
+    tag(ads.inPagePush);
+    document.querySelectorAll('[data-promo]').forEach((el) => { el.hidden = false; });
+
+    // Title pages show the sticky banner straight away, so the title never shrinks mid-use.
+    if (onTitle) { session('sl-saw-title', '1'); sticky(); return; }
+
+    // Shelf: coming back from a title is a natural pause, so the vignette loads at once.
+    // Otherwise it waits for a scroll or 20 seconds, so the page doesn't open on ads.
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      removeEventListener('scroll', onScroll);
+      tag(ads.vignette);
+      sticky();
+    };
+    const onScroll = () => { if (scrollY > 400) start(); };
+    if (session('sl-saw-title')) { session('sl-saw-title', ''); start(); }
+    else { addEventListener('scroll', onScroll, { passive: true }); setTimeout(start, 20000); }
+
+    function sticky() {
+      const box = document.querySelector('[data-promo-sticky]');
+      if (!box || session('sl-sticky-closed')) return;
+      box.hidden = false;
+      document.documentElement.classList.add('has-sticky');
+      box.querySelector('button').addEventListener('click', () => {
+        box.hidden = true;
+        document.documentElement.classList.remove('has-sticky');
+        session('sl-sticky-closed', '1');
+      });
+    }
+  })();
+</script>

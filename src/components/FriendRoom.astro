@@ -33,6 +33,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       <button class="secondary-button" type="button" data-f-join>Join</button>
     </div>
     <p class="friends__rules">No links or contact info. Rooms end after 24 hours.</p>
+    <p class="friends__rules" data-f-reload hidden>The page reloads once when you start or join, so save your progress first.</p>
     <p class="friends__status" data-f-status aria-live="polite"></p>
   </div>
 
@@ -93,7 +94,7 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       const unread = btn.querySelector('[data-f-unread]');
       let unseen = 0;
       // The panel goes in the browser's top layer (popover), above everything
-      // on the page, whatever its z-index. Older browsers
+      // on the page, ads included, whatever their z-index. Older browsers
       // fall back to the z-index in the style below.
       const open = (on) => {
         panel.hidden = !on;
@@ -262,6 +263,15 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
 
       function connect(r) {
         save(r);
+        // Loose ads (Monetag, src/components/Ads.astro) could read the chat. They
+        // can't be unloaded, so reload without them (they skip rooms).
+        if (window.__slLooseAds) {
+          if (!load()) { status.textContent = 'This browser can’t keep a room open. Check that site storage is allowed and the clock is right.'; return; }
+          try { sessionStorage.setItem('sl-room-open', '1'); } catch {}
+          try { sessionStorage.setItem('sl-reload', location.pathname); } catch {}
+          location.reload();
+          return;
+        }
         current = r;
         show(true);
         $('[data-f-codeval]').textContent = r.code;
@@ -350,6 +360,8 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       panel.addEventListener('keydown', (e) => e.stopPropagation());
 
       // Coming back to this page with the browser's Back button: pick the room up again.
+      // (A page brought back with loose ads on it reloads without it when a room is open.)
+      addEventListener('pageshow', (e) => { if (e.persisted && window.__slLooseAds && load()) { try { sessionStorage.setItem('sl-reload', location.pathname); } catch {} location.reload(); } });
       addEventListener('pageshow', (e) => { if (e.persisted && current && !ws) { const r = load(); r ? connect(r) : leave(''); } });
       // Leaving the page: let go of the room straight away so the next page can take it.
       // Switching back to a tab whose chat moved away: bring it back here.
@@ -361,12 +373,15 @@ const { slug = '', place = '.viewer-bar__actions', append = false } = Astro.prop
       const saved = load();
       if (saved) connect(saved);
       else save(null);
+      // Just reloaded to enter a room: show it.
+      try { if (sessionStorage.getItem('sl-room-open') && !window.__slLooseAds) { sessionStorage.removeItem('sl-room-open'); if (saved) open(true); } } catch {}
+      if (window.__slLooseAds) $('[data-f-reload]').hidden = false;
     }
   })();
 </script>
 
 <style is:global>
-  /* Always on top of everything: top layer (popover) where the
+  /* Always on top of everything, ads included: top layer (popover) where the
      browser has it, else a z-index near the browser maximum. inset/margin/
      padding/overflow undo the browser's own popover styles. */
   .friends { position: fixed; inset: auto; margin: 0; padding: 0; overflow: visible; right: 12px; bottom: 12px; z-index: 2147483000; display: flex; flex-direction: column; width: 320px; max-height: min(520px, calc(100vh - 90px)); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); font-size: 13px; }

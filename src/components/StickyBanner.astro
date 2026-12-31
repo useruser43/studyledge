@@ -1,0 +1,12 @@
+---
+// The banner stuck to the bottom edge of Break Room pages. Ads.astro shows it. Our own × hides it for the visit.
+import { ads } from '../data/site';
+---
+{ads.directLink && (
+  <aside class="promo promo--sticky" aria-label="Advertisement" data-promo-sticky hidden>
+    <span class="promo__label">Advertisement</span>
+    <span class="promo__text">Sponsored offer from our ad partner. Opens in a new tab.</span>
+    <a class="promo__link" href={ads.directLink} target="_blank" rel="noopener nofollow sponsored">See offer</a>
+    <button class="promo__close" type="button" aria-label="Close ad">×</button>
+  </aside>
+)}

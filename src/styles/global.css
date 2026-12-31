@@ -523,3 +523,22 @@ button { cursor: pointer; }
 .rate__btn.is-on { color: var(--bg); background: var(--blue); border-color: var(--blue); }
 .rate__score { margin-left: 4px; color: var(--muted); font-size: 12px; }
 .more-like { max-width: 1200px; margin: 18px 0 8px; }
+
+/* Our own ad banners (AdBanner.astro, StickyBanner.astro), linking to the Monetag direct link. */
+.promo { display: flex; align-items: center; justify-content: center; gap: 14px; box-sizing: border-box; width: 100%; max-width: 728px; min-height: 90px; margin: 20px auto; padding: 12px 18px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14px; }
+.promo[hidden] { display: none; }
+.promo__label { flex: none; color: var(--muted); font-size: 11px; }
+.promo__link { flex: none; padding: 9px 16px; color: var(--bg); background: var(--blue); border-radius: 999px; font-weight: 600; text-decoration: none; }
+.promo__link:hover { background: var(--blue2); }
+.promo--grid { grid-column: 1 / -1; margin: 6px auto; }
+.tile-grid.is-filtering .promo--grid { display: none; }
+.promo--sticky { position: fixed; left: 50%; bottom: 0; z-index: 30; min-height: 72px; margin: 0; padding-right: 56px; background: var(--panel2); border-bottom: 0; border-radius: 12px 12px 0 0; transform: translateX(-50%); }
+.promo__close { position: absolute; top: 50%; right: 8px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--text); background: none; border: 1px solid var(--line); border-radius: 50%; font: 600 22px/1 system-ui, sans-serif; cursor: pointer; transform: translateY(-50%); }
+.promo__close:hover { background: var(--line); }
+:root.has-sticky body { padding-bottom: 84px; }
+/* Keep the title fully above the sticky banner. */
+:root.has-sticky .viewer-frame:not(:fullscreen) { height: min(calc(100svh - var(--bar-h) - 164px), 72vw); }
+@media (max-width: 720px) {
+  .promo { gap: 10px; min-height: 60px; padding: 8px 12px; font-size: 12px; }
+  .promo--sticky { max-width: none; min-height: 60px; padding-right: 54px; border-radius: 0; }
+}
