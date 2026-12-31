@@ -56,7 +56,7 @@ if (mode === 'api') {
   await wait(1500);
   const msg = await text('[data-report-status]');
   ok('report-thanks', msg === "Thanks, we'll take a look.", msg);
-  await page.reload({ waitUntil: 'load' });
+  await page.goto(page.url(), { waitUntil: 'load' }); // not reload(): a refresh goes to Google Classroom
   await wait(2500);
   ok('report-remembered', (await text('[data-report]')) === 'Reported');
 }

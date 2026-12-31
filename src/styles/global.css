@@ -170,27 +170,8 @@ button { cursor: pointer; }
 .info-page > p:not(.eyebrow):not(.page-lede) { color: #a4b3c5; font-size: 13px; line-height: 1.85; }
 .info-page .primary-button { margin-top: 12px; }
 
-/* ---------- Ads ---------- */
-.ad-slot { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; min-width: 0; color: #73869e; }
-.ad-label { margin: 0; color: #74869c; font-size: 11px; font-weight: 500; line-height: 1.2; }
-.ad-slot__unit { position: relative; display: block; flex: none; max-width: 100%; overflow: hidden; }
-.ad-banner { width: 100%; margin: 16px auto; }
-/* Banner inside the tile grid: one tile-row tall, wide enough for 728px. */
-.ad-banner--grid { grid-column: 1 / -1; margin: 0; background: #0b1421; border: 1px solid #16243a; border-radius: 10px; }
-.native-ad { margin: 18px auto 0; padding: 12px 10px 14px; background: #0d1827a6; border: 1px solid #7c9ec51a; border-radius: 12px; }
-.native-ad--top { margin: 0 0 12px; padding: 8px 10px 10px; }
-.native-ad__host { display: flex; justify-content: center; align-items: flex-start; width: min(100%, 760px); min-height: 90px; }
-.native-ad__host > div { max-width: 100%; }
-.native-ad__direct { width: 100%; }
-.native-ad__direct a { color: inherit; text-decoration: none; }
-/* Dev-only placeholders (npm run dev), so ad positions are visible locally. */
-.ad-slot--preview .ad-slot__unit, .ad-slot--preview .native-ad__host { display: grid; place-items: center; }
-.ad-slot--preview .ad-slot__unit { width: min(728px, 100%); height: 90px; }
-.ad-preview { display: grid; place-items: center; width: 100%; height: 100%; min-height: 50px; color: #74869c; border: 1px dashed #2b3c51; border-radius: 6px; font-size: 11px; }
-
 /* ---------- Light theme (original's trick: invert + hue-rotate) ---------- */
 :root[data-theme="light"],
-/* Ad boxes aren't listed: their ads are iframes, which are already flipped back. */
 :root[data-theme="light"] :is(img, iframe, video, .tile__emoji, .viewer-info__art > span) {
   filter: invert(1) hue-rotate(180deg);
 }
@@ -205,10 +186,6 @@ button { cursor: pointer; }
 /* ---------- Responsive ---------- */
 @media (min-width: 1600px) {
   :root { --tile: 200px; }
-}
-@media (max-width: 959px) {
-  /* The 728x90 banner doesn't fit here, so there is none (AdBanner.astro). */
-  .ad-banner { display: none; }
 }
 @media (max-width: 720px) {
   :root { --bar-h: 52px; --tile: 140px; --gap: 8px; }
@@ -274,7 +251,6 @@ button { cursor: pointer; }
 [data-look="site"] .primary-button:hover { background: var(--brand-dark); filter: none; }
 [data-look="site"] .empty-state { color: var(--muted); border-color: var(--line); }
 [data-look="site"] .empty-state h2 { color: var(--text); }
-[data-look="site"] .ad-label { color: #8a94a3; }
 
 /* ---------- Home page ---------- */
 .main-content:has(> .home) { width: 100%; padding: 0; }
@@ -316,7 +292,6 @@ button { cursor: pointer; }
 .tips li { padding: 16px 0; color: var(--muted); font-size: 16px; line-height: 1.6; border-top: 1px solid var(--line); }
 .tips strong { color: var(--text); }
 #homepage { padding-top: 0; }
-.home-ad { padding: 0 var(--pad); }
 .cta { padding: 56px clamp(24px, 6vw, 80px); color: #fff; text-align: center; background: #141b26; border-radius: 18px; }
 .cta h2 { margin: 0 0 14px; font-family: var(--font-display); font-size: clamp(26px, 3vw, 36px); font-weight: 700; letter-spacing: -.012em; }
 .cta p { margin: 0 auto 26px; max-width: 620px; color: #b9c3d1; font-size: 15px; line-height: 1.7; }
@@ -376,9 +351,6 @@ button { cursor: pointer; }
 [data-look="dark"] .tile { border-radius: 6px; }
 [data-look="dark"] .tile:hover { background: var(--panel2); border-color: #3a424d; }
 [data-look="dark"] .tile__badge { color: var(--bg); background: var(--text); border-radius: 3px; font-weight: 600; }
-[data-look="dark"] .ad-banner--grid { background: none; border: 0; }
-[data-look="dark"] .native-ad { background: none; border: 0; }
-[data-look="dark"] .ad-label { color: #929ba6; }
 
 [data-look="dark"] .viewer-bar { gap: 16px; margin: 4px 0 12px; }
 [data-look="dark"] .viewer-bar h1 { font-size: 24px; font-weight: 700; letter-spacing: 0; }
@@ -518,36 +490,12 @@ button { cursor: pointer; }
 .i-back { --i: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14.500 5.500L8 12l6.500 6.500'/></svg>"); }
 .i-pin { --i: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 3h8l-1 7 3 3.500H6L9 10zM12 14v7'/></svg>"); }
 
-/* An ad box stays folded shut until its ad draws something (the ad frame, storage/ad/frame.html, says so),
-   so a slow, small or unfilled ad never leaves a big empty box. */
-.ad-slot--waiting { max-height: 0; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; overflow: hidden; border-color: transparent !important; opacity: 0; }
-.ad-slot--waiting .ad-label { display: none; }
-
-/* Side bars (two 160x600) on wide screens and a sticky 728x90 bottom banner (960px+): AdRails.astro.
-   They start see-through and take space only once their ad has drawn something. */
-.ad-rail { position: fixed; top: calc(var(--bar-h) + 18px); z-index: 15; width: 160px; height: 600px; opacity: 0; pointer-events: none; transition: opacity .2s; }
-/* Beside the content column (which stops at 1920px), not at the far window edges. */
-.ad-rail--left { left: max(12px, calc((100vw - 1920px) / 2 + 12px)); }
-.ad-rail--right { right: max(12px, calc((100vw - 1920px) / 2 + 12px)); }
-.ad-rail.is-shown, .ad-sticky.is-shown { opacity: 1; pointer-events: auto; }
-.ad-rail iframe, .ad-sticky iframe { display: block; border: 0; }
-:root.has-rails .main-content { padding-left: 188px; padding-right: 188px; }
-/* Just the 728x90 in a small centred tray, so it sits between the side bars. */
-.ad-sticky { position: fixed; left: 50%; bottom: 0; z-index: 30; display: flex; justify-content: center; transform: translateX(-50%); padding: 5px 6px; background: #0b1018f2; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; opacity: 0; pointer-events: none; }
-:root.has-sticky body { padding-bottom: 100px; }
-/* Keep the title player fully above the bottom banner. */
-:root.has-sticky .viewer-frame { height: min(calc(100svh - var(--bar-h) - 190px), 72vw); }
-.ad-sticky__close { position: absolute; top: -13px; right: 8px; width: 26px; height: 26px; padding: 0; color: #fff; font: 600 17px/24px system-ui, sans-serif; background: #1b2638; border: 1px solid #3a4b63; border-radius: 50%; cursor: pointer; }
-
 /* Shelf: title, search, "Surprise me" and the category tabs in one bar pinned under the header. */
 .finder { position: sticky; top: var(--bar-h); z-index: 12; margin: 0 calc(-1 * var(--pad)) 4px; padding: 6px var(--pad) 0; background: var(--bg); }
-:root.has-rails .finder { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
 .finder .shelf-bar { margin: 4px 0 10px; }
 .finder .category-chips { margin-bottom: 0; }
 [data-look="dark"] .finder .category-chips { margin-bottom: 0; }
 [data-home] { padding-top: 14px; }
-.native-ad--grid { grid-column: 1 / -1; margin: 6px 0; }
-.tile-grid.is-filtering :is(.ad-banner--grid, .native-ad--grid) { display: none; }
 
 /* "Can't find something?" request box under the shelf (2026-12-13). */
 .request { margin: 28px auto 8px; padding: 18px 20px; max-width: 720px; background: var(--panel); border-radius: 18px; }

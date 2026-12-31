@@ -79,7 +79,7 @@ for (const [label, width, height] of [['laptop', 1366, 800], ['wide', 1920, 1080
   // A big title in the Yours row stays small there.
   if (label === 'laptop') {
     await page.evaluate(() => window.SL.toggleSaved('slope'));
-    await page.reload({ waitUntil: 'load' });
+    await page.goto(page.url(), { waitUntil: 'load' }); // not reload(): a refresh goes to Google Classroom
     await wait(2500);
     const y = await page.evaluate(() => { const t = document.querySelector('[data-yours] .tile[data-slug="slope"]'); return t ? { w: t.getBoundingClientRect().width, rank: t.querySelector('.tile__rank') ? getComputedStyle(t.querySelector('.tile__rank')).display : 'none' } : null; });
     ok('yours-row copy stays small', y && y.w < 150 && y.rank === 'none', JSON.stringify(y));

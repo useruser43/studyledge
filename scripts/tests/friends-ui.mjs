@@ -3,7 +3,7 @@
 //   npm run dev:api   (fresh state: rm -rf .wrangler/state first)
 //   node scripts/tests/friends-ui.mjs http://localhost:8787
 // Every request that isn't to the local test server is blocked, so no real
-// ads load (they would pollute the Adsterra stats).
+// outside code loads.
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -55,7 +55,7 @@ await a.click('[data-vote="1"]');
 await wait(800);
 ok('rate-lit', await a.evaluate(() => document.querySelector('[data-vote="1"]').classList.contains('is-on')));
 ok('rate-thanks', (await text(a, '[data-rate-score]')) === 'Thanks!', await text(a, '[data-rate-score]'));
-await a.reload({ waitUntil: 'load' });
+await a.goto(a.url(), { waitUntil: 'load' }); // not reload(): a refresh goes to Google Classroom
 await a.waitForFunction(() => document.querySelector('[data-vote="1"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.friends-btn'), { timeout: 15000 }).catch(() => {});
 ok('rate-remembered', await a.evaluate(() => document.querySelector('[data-vote="1"]').getAttribute('aria-pressed') === 'true'));
 
@@ -176,7 +176,7 @@ ok('position-remembered', kept.x === 0 && kept.y === 0, JSON.stringify(kept));
 const keptSize = await a.$eval('[data-friends]', (el) => Math.round(el.getBoundingClientRect().width));
 ok('size-remembered', keptSize === 360, String(keptSize));
 await a.click('.friends__head', { count: 2 });
-const reset = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { gap: Math.round(innerWidth - r.right), w: Math.round(r.width) }; });
+const reset = await a.$eval('[data-friends]', (el) => { const r = el.getBoundingClientRect(); return { gap: Math.round(document.documentElement.clientWidth - r.right), w: Math.round(r.width) }; });
 ok('double-click-resets', reset.gap === 12 && reset.w === 320, JSON.stringify(reset));
 ok('history-after-move', (await logText(a)).some((l) => l === 'Ana gg'), JSON.stringify(await logText(a)));
 await wait(500);
@@ -197,27 +197,28 @@ const bPeople = await text(b, '[data-f-people]');
 ok('sam-listed-once', (bPeople.match(/Sam/g) ?? []).length === 1 && /Sam · here/.test(bPeople), bPeople);
 await a2.close();
 await a.bringToFront();
-await a.click('[data-f-note]');
+// Coming back to the tab already brings the chat back; click only if the note is still there.
+if (await text(a, '[data-f-note]')) await a.click('[data-f-note]');
 await wait(1500);
 ok('first-page-takes-back', (await vis(a, '[data-f-room]')) && !(await text(a, '[data-f-note]')), await text(a, '[data-f-note]'));
 
-// Bug 2026-12-15: the panel showed under the side ads. Put an ad-sized box
+// Bug 2026-12-15: the panel showed under a side box. Put a large box
 // with the highest possible z-index right where the panel is: the panel
 // (browser top layer) must still be what's on top.
 await a.evaluate(() => {
   const r = document.querySelector('[data-friends]').getBoundingClientRect();
-  const ad = document.createElement('aside');
-  ad.className = 'ad-rail ad-rail--right is-shown fake-ad';
-  Object.assign(ad.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: '300px', height: '600px', background: 'red', zIndex: '2147483647', opacity: '1' });
-  document.body.append(ad);
+  const box = document.createElement('aside');
+  box.className = 'fake-cover';
+  Object.assign(box.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: '300px', height: '600px', background: 'red', zIndex: '2147483647', opacity: '1' });
+  document.body.append(box);
 });
 const onTop = await a.evaluate(() => {
   const r = document.querySelector('[data-friends]').getBoundingClientRect();
   return [[r.left + 30, r.top + 30], [r.left + r.width / 2, r.top + r.height / 2], [r.right - 20, r.bottom - 20]].every(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-friends]'));
 });
-ok('panel-over-ads', onTop);
+ok('panel-over-everything', onTop);
 ok('panel-top-layer', await a.evaluate(() => { try { return document.querySelector('[data-friends]').matches(':popover-open'); } catch { return 'no popover support'; } }));
-await a.evaluate(() => document.querySelector('.fake-ad').remove());
+await a.evaluate(() => document.querySelector('.fake-cover').remove());
 
 // The shelf has the button too; someone there shows as "on the shelf".
 const c = await visitor();

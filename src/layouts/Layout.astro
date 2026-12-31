@@ -2,7 +2,7 @@
 import '@fontsource-variable/dm-sans/wght.css';
 import '@fontsource-variable/gabarito/wght.css';
 import '../styles/global.css';
-import { site, ads } from '../data/site';
+import { site } from '../data/site';
 import { url } from '../lib/url';
 import RoomState from '../components/RoomState.astro';
 
@@ -21,11 +21,9 @@ const { title, description = site.description, active = '', image, noindex = fal
 const pageTitle = title ? `${title} · ${site.name}` : site.name;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
-// Safe on every page without breaking the ad scripts: no plugins, no <base> or
+// Safe on every page: no plugins, no <base> or
 // form hijacking. (GitHub Pages can't send real headers; this is the meta version.)
 const csp = "object-src 'none'; base-uri 'self'; form-action 'self'";
-import AdRails from '../components/AdRails.astro';
-import SocialBar from '../components/SocialBar.astro';
 ---
 <!doctype html>
 <html lang="en" data-look={look}>
@@ -67,14 +65,12 @@ import SocialBar from '../components/SocialBar.astro';
         });
       })();
     </script>
-    {/* A refresh on a Break Room page goes to Google Classroom. FriendRoom.astro reloads on purpose and marks it first. */}
+    {/* A refresh on a Break Room page goes to Google Classroom. */}
     {look === 'dark' && (
       <script is:inline>
         (function () {
           const nav = performance.getEntriesByType('navigation')[0];
-          let onPurpose = false;
-          try { onPurpose = sessionStorage.getItem('sl-reload') === location.pathname; sessionStorage.removeItem('sl-reload'); } catch {}
-          if (nav && nav.type === 'reload' && !onPurpose) location.replace('https://classroom.google.com/');
+          if (nav && nav.type === 'reload') location.replace('https://classroom.google.com/');
         })();
       </script>
     )}
@@ -184,8 +180,5 @@ import SocialBar from '../components/SocialBar.astro';
         })();
       </script>
     )}
-
-    {look === 'dark' && <AdRails />}
-    {look === 'dark' && <SocialBar />}
   </body>
 </html>

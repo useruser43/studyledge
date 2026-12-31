@@ -2,7 +2,6 @@
 // Study start page: one search bar (filters the links below, Enter searches
 // Google) and the study links grouped by subject.
 import Layout from '../layouts/Layout.astro';
-import AdBanner from '../components/AdBanner.astro';
 import { linkGroups, iconFor } from '../data/links';
 import { roomCheck } from '../data/room';
 import { url } from '../lib/url';
@@ -75,8 +74,6 @@ const total = linkGroups.reduce((n, g) => n + g.links.length, 0);
         </ul>
       </div>
     </section>
-
-    <div class="band__inner home-ad"><AdBanner /></div>
 
     <section class="band" id="homepage">
       <div class="band__inner">

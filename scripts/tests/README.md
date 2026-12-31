@@ -39,9 +39,8 @@ node scripts/tests/chat-filter.mjs                      # friend room word rules
 # local Worker, fresh state: rm -rf .wrangler/state && npm run dev:api  (with ADMIN_KEY_SHA256 of "testkey" and SHARED:off, see api.mjs)
 node scripts/tests/api.mjs                              # run first: expects an empty database
 node scripts/tests/rooms.mjs                            # /api/v likes, /api/c rooms, WebSocket rules, reports, owner close
-node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room, second tab takes over, panel over ads, fullscreen zoom (all outside requests blocked)
-node scripts/tests/guards.mjs http://localhost:8787      # ad frame only runs inside StudyLedge, http moves to https, "/" can be typed
-node scripts/tests/social-room.mjs http://localhost:8787 # Social Bar never loads on a page with a friend room open (stand-in ad script)
+node scripts/tests/friends-ui.mjs http://localhost:8787 # browser: row, likes, two people in a room, second tab takes over, panel over everything, fullscreen zoom (all outside requests blocked)
+node scripts/tests/guards.mjs http://localhost:8787      # http moves to https, "/" can be typed
 node scripts/tests/big-tiles.mjs http://localhost:8787  # shelf big tiles (fresh database; seeds its own opens)
 node scripts/tests/drillion.mjs                         # Drillion: autocorrect, "Did you mean", answer lists, 30 days without repeats (no server needed)
 node scripts/tests/drillion-ui.mjs http://localhost:8787 # Drillion in its title page: whole daily, reload, Infinite, phone size, time running out

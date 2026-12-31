@@ -1,8 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import GameCard from '../../components/GameCard.astro';
-import AdBanner from '../../components/AdBanner.astro';
-import NativeAd from '../../components/NativeAd.astro';
 import FriendRoom from '../../components/FriendRoom.astro';
 import { games, categories, favorites } from '../../data/games';
 import { room } from '../../data/room';
@@ -31,11 +29,6 @@ const sorted = [...games].sort((a, b) => {
 const counts = new Map<string, number>();
 for (const g of games) counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
 const usedCategories = categories.filter((c) => counts.has(c));
-
-// Ads sit inside the grid, well below the first screen, so the page opens on
-// titles rather than ads; tiles flow around them (grid-auto-flow: dense).
-const AD_AFTER = 45;
-const NATIVE_AFTER = 90;
 
 // Big tiles (2026-12-15, replaced the "Top this week" row): 6 tiles twice the
 // size, zig-zagging down the left and right edges of the grid, for this week's
@@ -107,13 +100,7 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
 
 
   <div class="tile-grid" data-grid>
-    {sorted.map((game, i) => (
-      <>
-        {i === AD_AFTER && <AdBanner class="ad-banner--grid" />}
-        {i === NATIVE_AFTER && <NativeAd class="native-ad--grid" />}
-        <GameCard game={game} big={bigAt.get(game.slug)} />
-      </>
-    ))}
+    {sorted.map((game) => <GameCard game={game} big={bigAt.get(game.slug)} />)}
   </div>
 
   <div class="empty-state" data-empty hidden={games.length > 0}>
@@ -156,7 +143,7 @@ const bigAt = new Map(bigFallback.slice(0, BIG).map((slug, i) => [slug, i]));
       if (cards.length) empty.hidden = shown > 0;
       const filtering = !!(q || category);
       if (home) home.hidden = filtering;
-      // Ads in the grid step aside while searching or filtering, so a few results aren't mixed with ads.
+      // Big tiles go back to normal size while searching or filtering.
       grid?.classList.toggle('is-filtering', filtering);
       if (filtering && finder && finder.getBoundingClientRect().top < 0) finder.scrollIntoView();
       // Nothing found: offer the search text as a request.

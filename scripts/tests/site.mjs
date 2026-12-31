@@ -83,7 +83,7 @@ if (!(bloons > 0 && bloons < total && none === 0 && emptyShown && xssSafe && puz
 
 // 3. Theme toggle persists.
 await page.click('[data-theme-toggle]');
-await page.reload({ waitUntil: 'load' });
+await page.goto(page.url(), { waitUntil: 'load' }); // not reload(): a refresh goes to Google Classroom
 const light = await page.evaluate(() => document.documentElement.dataset.theme);
 await page.click('[data-theme-toggle]');
 console.log({ themeAfterReload: light });
